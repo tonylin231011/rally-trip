@@ -1,0 +1,35 @@
+{
+  "chromium": "153.0.8010.12",
+  "graphics": "ANGLE (Intel, Intel(R) Arc(TM) Graphics (0x00007D55) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "viewport": "1280x720",
+  "result": "2100 分\n\n回球成功 12 / 12　·　穿越 5 次",
+  "seconds": 37.3,
+  "framesPerSecond": 59.9,
+  "frameMs": {
+    "n": 2233,
+    "mean": 16.7,
+    "median": 16.7,
+    "p95": 16.7,
+    "worst": 33.4,
+    "above50": 0
+  },
+  "posePerSecond": 28.9,
+  "workerMs": {
+    "n": 1077,
+    "mean": 23.8,
+    "median": 23,
+    "p95": 29.1,
+    "worst": 88.6,
+    "above50": 1
+  },
+  "transitionFrameMs": {
+    "n": 173,
+    "mean": 17,
+    "median": 16.7,
+    "p95": 16.7,
+    "worst": 33.4,
+    "above50": 0
+  },
+  "errors": [],
+  "remoteRequests": []
+}

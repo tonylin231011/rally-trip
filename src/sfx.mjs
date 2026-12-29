@@ -1,0 +1,55 @@
+/** Contact synthesis. Speed, player position and court alter each transient. */
+export class Effects{
+  constructor(){this.enabled=true;this.court=0}
+  unlock(){
+    if(!this.enabled||!window.AudioContext)return;
+    if(!this.ctx){
+      const c=this.ctx=new AudioContext({latencyHint:'interactive'});
+      const master=this.master=c.createGain();master.gain.value=.58;
+      const comp=c.createDynamicsCompressor();master.connect(comp);comp.connect(c.destination);
+      const noise=this.noise=c.createBuffer(1,c.sampleRate*1.5,c.sampleRate);
+      let buf=noise.getChannelData(0);
+      for(let i=0;i<buf.length;i++)buf[i]=Math.random()*2-1;
+    }
+    if(this.ctx.state==='suspended')this.ctx.resume().catch(()=>{});
+  }
+  mute(on){
+    this.enabled=!on;if(this.master)this.master.gain.setTargetAtTime(on?0:.58,this.ctx.currentTime,.022);
+  }
+  tick(f,end,duration,gain,delay=0,x=0,noise=false){
+    if(!this.ctx||!this.enabled)return;
+    const c=this.ctx,t=c.currentTime+delay,pan=c.createStereoPanner(),g=c.createGain();
+    pan.pan.value=Math.max(-.8,Math.min(.8,x*.14));g.connect(pan);pan.connect(this.master);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+.003);
+    g.gain.exponentialRampToValueAtTime(.0001,t+duration);
+    const src=noise?c.createBufferSource():c.createOscillator();
+    let freq=src.frequency;
+    if(noise){
+      src.buffer=this.noise;const bp=c.createBiquadFilter();bp.type='bandpass';bp.Q.value=.75;
+      src.connect(bp);bp.connect(g);freq=bp.frequency;
+    }else src.connect(g);
+    freq.setValueAtTime(f,t);freq.exponentialRampToValueAtTime(end,t+duration);
+    src.start(t);src.stop(t+duration+.01);
+  }
+  play(k,v={}){
+    if(!this.enabled||!this.ctx)return;
+    if(k==='hit'){
+      const x=v.position.x,p=v.side===1?1:.6;
+      this.tick(270+v.q*100,81,.143,.7*p,0,x);
+      this.tick(2020,343,.085,.73*p,0,x,true);
+      this.tick(658,310,.076,.18*p,.005,x);
+      if(this.court!==1)this.tick(1050,120,.32,.113*p,this.court===0?.127:.071,-x,true);
+    }
+    if(k==='bounce'){this.tick(412,117,.131,.29,0,v.x);this.tick(1290,510,.06,.23,0,v.x,true)}
+    if(k==='early'||k==='armed')this.tick(564,2730,.155,.12,0,0,true);
+    if(k==='toss')this.tick(218,652,.16,.09);
+    if(k==='click')this.tick(920,530,.078,.16);
+    if(k==='swap'){this.tick(469,2300,.23,.16,0,0,true);this.tick(681,421,.123,.18,.04)}
+    if(k==='fault'||k==='point'&&v.winner===-1)this.tick(191,71,.36,.25);
+    if(k==='point'&&v.winner===1){
+      this.tick(540,1610,.41,.21);this.tick(1700,530,.96,.22,0,0,true);
+      if(this.court===1)this.tick(197,414,1.28,.17,.096);
+      if(this.court===2)this.tick(1898,1878,.9,.095,.13);
+    }
+  }
+}
