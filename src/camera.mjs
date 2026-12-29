@@ -98,7 +98,7 @@ export class Camera {
       stream.getVideoTracks()[0].onended = () => fail('摄像头已断开，请重新连接。');
       await this.video.play();
       if (id !== this.id) return;
-      if (simple && this.useSimple()) return;
+      if ((simple || typeof createImageBitmap !== 'function') && this.useSimple()) return;
       this.timeout = setTimeout(() => fail('姿态模型加载超时，请重新连接。'), 20000);
       const assets = (_globalThis$rallyVisi = globalThis.rallyVision) === null || _globalThis$rallyVisi === void 0 ? void 0 : _globalThis$rallyVisi.call(globalThis);
       const worker = this.worker = new Worker((assets === null || assets === void 0 ? void 0 : assets.worker) || 'src/pose-worker.js');

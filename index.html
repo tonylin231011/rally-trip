@@ -83,6 +83,26 @@
 (function(){
   if(!window.globalThis)window.globalThis=window;
   if(!Array.prototype.at)Array.prototype.at=function(n){n=Math.trunc(n)||0;if(n<0)n+=this.length;return n<0||n>=this.length?undefined:this[n]};
+  /* AbortController：Chrome 66 前缺失，three 的 LoadingManager 顶层即 new，缺了整个 bundle 死 */
+  if(!window.AbortController){
+    var AbortSignalPoly=function(){this.aborted=false;this.reason=undefined;this.onabort=null;this._listeners=[]};
+    AbortSignalPoly.prototype.addEventListener=function(type,fn){if(type==='abort'&&typeof fn==='function')this._listeners.push(fn)};
+    AbortSignalPoly.prototype.removeEventListener=function(type,fn){if(type!=='abort')return;var i=this._listeners.indexOf(fn);if(i>=0)this._listeners.splice(i,1)};
+    AbortSignalPoly.prototype.dispatchEvent=function(){return true};
+    AbortSignalPoly.prototype.throwIfAborted=function(){if(this.aborted)throw this.reason||new Error('AbortError')};
+    var AbortControllerPoly=function(){this.signal=new AbortSignalPoly()};
+    AbortControllerPoly.prototype.abort=function(reason){
+      var s=this.signal;
+      if(s.aborted)return;
+      s.aborted=true;
+      s.reason=reason!==undefined?reason:(function(){try{return new DOMException('The operation was aborted.','AbortError')}catch(_){var e=new Error('The operation was aborted.');e.name='AbortError';return e}})();
+      var ev={type:'abort',target:s,currentTarget:s};
+      if(typeof s.onabort==='function'){try{s.onabort(ev)}catch(_){}}
+      s._listeners.slice().forEach(function(fn){try{fn(ev)}catch(_){}});
+    };
+    window.AbortSignal=AbortSignalPoly;
+    window.AbortController=AbortControllerPoly;
+  }
   var ready=false,shown=false,failed=false;
   var box=document.createElement('div');
   box.id='bootHint';
@@ -127,5 +147,5 @@
   });
 })();
 </script>
-<script src="src/bundle.js?v=3" onerror="window.__rallyBootFail&&window.__rallyBootFail()"></script>
+<script src="src/bundle.js?v=4" onerror="window.__rallyBootFail&&window.__rallyBootFail()"></script>
 </body></html>
