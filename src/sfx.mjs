@@ -34,9 +34,9 @@ export class Effects{
   play(k,v={}){
     if(!this.enabled||!this.ctx)return;
     if(k==='hit'){
-      const x=v.position.x,p=v.side===1?1:.6;
-      this.tick(270+v.q*100,81,.143,.7*p,0,x);
-      this.tick(2020,343,.085,.73*p,0,x,true);
+      const x=v.position.x,p=(v.side===1?1:.6)*(.46+.65*v.q);
+      this.tick(195+v.q*212,81,.143,.7*p,0,x);
+      this.tick(1220+1050*v.q,343,.085,.73*p,0,x,true);
       this.tick(658,310,.076,.18*p,.005,x);
       if(this.court!==1)this.tick(1050,120,.32,.113*p,this.court===0?.127:.071,-x,true);
     }

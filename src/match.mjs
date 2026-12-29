@@ -47,9 +47,11 @@ export class Match {
   get ready(){return this.phase==='setup' && this.server===1}
   get incoming(){return this.phase==='flight'&&this.hitter===-1}
   get left(){return this.phase==='toss'?.99-this.t:this.incoming?this.f.contact-this.t:99}
-  get window(){return this.opt.motion?.33:this.opt.hard?.195:.26}
+  get window(){return this.opt.motion?.275:this.opt.hard?.16:.215}
+  get grace(){return this.opt.motion?.115:.09}
+  get duel(){return !this.practice&&!this.warp}
   get target(){return this.practice&&this.index>=4?[-1,1,0,1,-1,0][this.index-4]:null}
-  get timing(){return this.left<=this.window&&this.left>=-.165}
+  get timing(){return this.left<=this.window&&this.left>=-this.grace}
   enter(phase){this.phase=phase;this.t=0}
   restart(){
     this.checkpoint={...this.stats};
@@ -59,7 +61,7 @@ export class Match {
     for(const a of [this.p,this.cpu]){
       const serving=a.side===this.server;
       a.x=this.practice||this.warp?0:serving?this.boxSide*1.1:-this.boxSide*1.25;
-      a.z=a.side*12.15;a.dx=a.dz=a.wind=a.drive=0;a.hitAge=10;a.serve=false;
+      a.net=false;a.overhead=false;a.shot="";a.z=a.side*12.15;a.dx=a.dz=a.wind=a.drive=0;a.hitAge=10;a.serve=false;
       a.sideHit=a.side===1?this.opt.hand:-1;
     }
     this.emit('setup');
@@ -77,55 +79,73 @@ export class Match {
     this.ball={x:this.tossX,z:a.z-a.side*.42,y:1.04};a.serve=true;
     this.emit('toss');
   }
-  swing(dir=0,power=.75){
+  swing(dir=0,power=.75,gesture={}){
     dir=clamp(dir,-1,1);power=clamp(power,0,1);
     if(this.ready){this.toss();return 'toss'}
     if(this.queued||this.missed||this.lock>0||!(this.incoming||this.phase==='toss'&&this.server===1))return;
     const left=this.left;
-    if(left>this.window+.14){
+    if(left>this.window+.19){
       this.lock=.24;this.p.hitAge=0;this.p.serve=false;this.emit('early');return 'early';
     }
-    if(left<-.165)return;
-    this.queued={dir,power,at:left};
+    if(left< -this.grace)return;
+    const side=gesture.side||this.p.sideHit;
+    const lead=this.incoming?clamp((left-.08)*.5,0,.095):0;
+    this.queued={dir,power,at:left,side,lift:gesture.lift,lead};
+    if(this.incoming)this.p.sideHit=side;
     this.p.wind=1;
     if(left<=0)this.humanHit();
     else this.emit('armed');
     return 'armed';
   }
   humanHit(){
-    const {dir,power,at}=this.queued;this.queued=null;
-    const serving=this.phase==='toss';
-    if(at<0){
-      // Backdate contact within the small timing grace window. Never strike behind the baseline.
-      if(serving)this.ball.y=2.244;
-      else this.ball={...this.intercept};
+    const {dir,power,at,side,lift}=this.queued;this.queued=null;
+    const serving=this.phase==='toss', volley=!serving&&this.f.volley;
+    if(!serving&&this.duel&&(Math.abs(this.ball.x-this.p.x)>2.03||Math.abs(this.ball.z-this.p.z)>2.32)){
+      this.missed=true;this.stats.tries++;this.p.hitAge=0;this.p.swingSide=side;
+      this.emit('reach');return;
     }
-    const delta=Math.abs(at-.045);
-    const precision=clamp(1-delta/(this.window+.065),0,1);
-    const perfect=precision>.70;
-    const q=clamp(precision*.8+power*.2,0,1);
+    const smash=volley&&this.ball.y>1.68;
+    const error=at-.065;
+    const precision=clamp(1-Math.abs(error)/(error>0?this.window+.05:this.grace+.07),0,1);
+    const perfect=Math.abs(error)<.058;
+    const q=(.23+.77*power)*(.49+.51*precision);
     this.stats.tries++;this.stats.hits++;
     if(perfect)this.stats.perfect++;
-    const scatter=(this.rand()-.5)*(.16+(1-q)*.52);
     let x,z,time;
+    const scatter=(this.rand()-.5)*(.12+(1-precision)*.42);
+    const stroke=side===this.opt.hand?'正手':'反手';
+    const lob=this.duel&&!serving&&!smash&&lift;
+    const drop=this.duel&&!serving&&!smash&&!lob&&power<.36;
+    const label=serving?'发球':smash?'高压扣杀':stroke+(lob?'挑高':drop?'放短':volley?'截击':power>.76?'强攻':'');
     if(serving){
-      x=-this.boxSide*2.0+dir*1.15+scatter;z=-(4.8+q*.97);
-      time=.999-q*.169;
+      x=-this.boxSide*2+dir*1.15+scatter;z=-(4.65+q*1.28);
+      time=1.14-.36*q;
       if(precision<.13)z=-6.85;
     }else{
-      x=dir*(2.84+.68*q)+scatter;
-      z=-(6.8+q*3.38);time=1.38-q*.42;
-      if(precision<.115){if(dir) x=Math.sign(dir)*4.54;else z=-12.38}
+      const pull=-side*clamp(error*5,-1,1);
+      x=dir*(2.55+.95*precision)+scatter+pull*(this.duel?1.46:.68);
+      z=-(6.35+q*4.13+error*3.3);
+      if(lob){z=-7.5-3.3*q;time=1.28+.85*power}
+      else if(drop){z=-3.2-2*power;time=1.26}
+      else{
+        if(volley)z=-(4.7+q*3.15);
+        if(smash){z=-5.6;x=dir*3.25+scatter}
+        time=Math.hypot(x-this.ball.x,z-this.ball.z)/(smash?30:volley?14+q*10:12.2+q*13.4);
+      }
+      if(precision<.09&&error>0){if(dir)x=Math.sign(dir)*4.54;else z=-12.38}
     }
-    const result=perfect?'perfect':precision<.35?(at>0?'soon':'late'):'good';
+    const result=perfect?'perfect':error>.095?'soon':error<-.075?'late':'good';
     if(this.practice)this.attempt={dir,result};
     this.perfect=perfect;
-    this.strike(1,x,z,time,serving,q);
-    this.emit('grade',{result,dir});
+    this.p.overhead=!!smash;
+    this.p.net=this.duel&&!serving&&!lob&&!drop&&(volley||this.p.z<8.6||q>.72&&Math.abs(x)>2.25);
+    this.p.shot=label;
+    this.strike(1,x,z,time,serving,q,{drop,lob,smash,volley,clean:precision>.18});
+    this.emit('grade',{result,dir,stroke:label,power,offset:Math.round(error*1000)});
   }
   botHit(serve=false){
     const r=this.rand, hard=this.opt.hard;
-    let x,z,t;
+    let x,z,t,style={};
     if(this.warp){
       const n=this.stats.tries;
       x=[-1.4,1.88,-2.57,1.7,2.15,-2.69,1.94,-2.44,-.5,2.44,-2.74,2.82][n];
@@ -142,17 +162,48 @@ export class Match {
       const aim=hard&&Math.abs(this.p.x)>.85?-Math.sign(this.p.x):r()>.5?1:-1;
       x=aim*(.46+r()*2.4+(hard?.48:0));
       z=9.6-2.15*stretch+.36*r();t=(hard?1.03:1.23)+.16*stretch+.06*r();
-      // Longer exchanges and balls hit on the run increase the risk of overhitting.
-      const fatigue=Math.max(0,this.rally-(hard?10:5));
-      if(fatigue>0&&r()<fatigue*(hard?.029:.061)+stretch*.085)z=12.3;
+      const volley=this.f.volley, smash=volley&&this.ball.y>1.68;
+      const lob=this.p.net&&!smash&&r()<.32;
+      const drop=!lob&&!volley&&!this.p.net&&this.rally>=3&&r()<.26;
+      if(lob){
+        // A stretched opponent sometimes leaves the lob short enough to smash.
+        const short=stretch>.44||r()<.35;
+        z=short?7.8:10.35;t=short?1.42:2.06;
+      }
+      else if(drop){z=3.6+r();t=1.28}
+      else if(volley){z=4.4+r()*2.3;x=aim*(2.75+r()*.81);t=smash?.46:.69}
+      else if(this.p.net){x=aim*(3.23+r()*.7);t=1.04}
+      this.cpu.net=!lob&&(volley||this.cpu.z> -8.8||drop||this.rally>=3&&stretch<.62&&r()<.53);
+      this.cpu.shot=smash?'高压扣杀':lob?'挑高球':drop?'放短':volley?'截击':'底线进攻';
+      style={volley,smash,lob,drop,clean:true};
     }
-    this.strike(-1,x,z,t,serve,.6);
+    this.strike(-1,x,z,t,serve,.6,style);
   }
-  strike(side,x,z,time,serve,q){
+  strike(side,x,z,time,serve,q,style={}){
     const a=side===1?this.p:this.cpu, recv=side===1?this.cpu:this.p;
-    this.hitter=side;
+    this.hitter=side;recv.overhead=false;
     a.hitAge=0;a.serve=serve;a.hitHeight=this.ball.y;a.swingSide=a.sideHit;
+    // Choose the minimum arc that clears the tape for a clean contact.
+    const ratio=this.ball.z/(this.ball.z-z);
+    if(style.clean&&!serve&&ratio>0&&ratio<1){
+      const h=netHeight(this.ball.x+(x-this.ball.x)*ratio)+R+(style.drop?.14:.085);
+      time=Math.max(time,Math.sqrt(Math.max(0,h-this.ball.y*(1-ratio)-R*ratio)/(5.8*ratio*(1-ratio))));
+    }
     this.f=flight({...this.ball},x,z,time,serve);
+    const path=this.f;
+    path.drop=!!style.drop;path.lob=!!style.lob;
+    if(style.drop){path.bounceV=3.1;path.second=time+6.2/path.g;path.contact=time+.29}
+    if(this.duel&&!serve&&recv.net){
+      const netZ=clamp(Math.abs(recv.z)-1.25,2.65,6.8);
+      let cut=(recv.side*netZ-path.from.z)/path.vz;
+      if(style.lob&&sample(path,cut).y>2.62){
+        const back=(recv.side*(netZ+1.9)-path.from.z)/path.vz;
+        if(back<time-.12&&sample(path,back).y<=2.62)cut=back;
+      }
+      if(cut>path.tn&&cut<time-.05&&sample(path,cut).y<2.62){
+        path.contact=cut;path.volley=true;recv.overhead=sample(path,cut).y>1.68;
+      }else if(style.lob)recv.net=false;
+    }
     this.enter('flight');this.missed=false;this.queued=null;this.lock=0;
     const f=this.f;this.intercept=sample(f,f.contact);
     const dest=this.intercept.x;
@@ -211,9 +262,11 @@ export class Match {
     const approach=receiving&&this.t>this.reaction;
     let x=a.x,z=a.z;
     if(approach){x=this.runTo.x;z=this.runTo.z}
-    else if(!receiving&&this.phase==='flight'&&this.t>.27){x=0;z=a.side*12.06}
+    else if(!receiving&&this.phase==='flight'&&this.t>.16){
+      x=a.net?this.f.x*.36:0;z=a.side*(a.net?3.45:12.06)
+    }
     const vmax=a.side===1||this.warp?7.3:this.opt.hard?3.94:3.47;
-    const vel=receiving?vmax:a.side===1?vmax*.6:this.opt.hard?1.19:.88;
+    const vel=a.net&&!receiving?(a.side===1?6.9:5.45):receiving?vmax:a.side===1?vmax*.6:this.opt.hard?1.19:.88;
     a.dx=toward(a.dx,clamp((x-a.x)*9,-vel,vel),dt*32);
     a.dz=toward(a.dz,clamp((z-a.z)*8,-vel,vel),dt*28);
     a.x+=a.dx*dt;a.z+=a.dz*dt;
@@ -230,9 +283,9 @@ export class Match {
   step(dt){
     if(this.phase==='end')return;
     if(this.opt.slow&&this.phase==='flight')dt*=.79;
-    if(this.opt.motion&&this.left<.35&&this.left>-.165&&!this.missed&&!this.queued)
+    if(this.opt.motion&&this.left<.35&&this.left> -this.grace&&!this.missed&&!this.queued)
       dt*=1-clamp(((this.opt.lag||0)-65)/260,0,.48);
-    if(this.incoming&&!this.missed&&this.left<.14&&this.left>-.165)dt*=this.opt.hard?.86:.73;
+    if(this.incoming&&!this.missed&&this.left<.14&&this.left> -this.grace)dt*=this.opt.hard?.94:.84;
     const prev=this.t;this.clock+=dt;this.t+=dt;this.lock-=dt;
     this.move(this.p,dt);this.move(this.cpu,dt);
     if(this.phase==='point'||this.phase==='fault'){
@@ -249,17 +302,13 @@ export class Match {
       if(this.t>=.99){
         if(this.server===-1)this.botHit(true);
         else if(this.queued)this.humanHit();
-        else if(this.t>1.155&&!this.missed){this.missed=true;this.p.wind=0}
+        else if(this.t>.99+this.grace&&!this.missed){this.missed=true;this.p.wind=0}
         else if(this.t>1.43){this.stats.tries++;this.faulted('错过抛球')}
       }
       return;
     }
     const f=this.f;
-    const behind=this.t-f.contact;
-    // Ease into the contact window for latencies typical of consumer webcams.
-    const tBall=this.incoming&&behind>0
-      ?f.contact+(behind<=.165?behind*.085:.014+(behind-.165)*(f.second-f.contact-.014)/(f.second-f.contact-.165)):this.t;
-    this.ball=sample(f,tBall);
+    this.ball=sample(f,this.t);
     if(prev<f.tn&&this.t>=f.tn&&f.clearance<0){
       if(f.serve&&f.clearance>-.11&&legal(f.x,f.z,f.from.x))this.faulted('擦网重发',true);
       else if(f.serve)this.faulted('发球下网');
@@ -276,15 +325,19 @@ export class Match {
       }
       if(this.practice&&this.hitter===1){this.finish(1,'');return}
     }
-    if(!this.missed&&this.t>=f.contact){
+    if(!this.missed&&this.t>=f.contact-(this.queued?.lead||0)){
       if(this.hitter===1){
         const err=Math.abs(this.runTo.x-this.cpu.x);
-        if(this.warp||err<(this.opt.hard?.58:.48)){this.botHit();return}
+        if(this.warp||err<(this.opt.hard?.82:.68)&&Math.abs(this.runTo.z-this.cpu.z)<1.52){this.botHit();return}
         this.missed=true;
-      }else if(this.queued){this.humanHit();return}
-      else if(this.t>f.contact+.165){this.missed=true;this.stats.tries++}
+       }else if(this.queued){this.humanHit();return}
+      else if(this.t>f.contact+this.grace){this.missed=true;this.stats.tries++}
     }
-    if(this.t>=f.second)this.finish(this.hitter,this.hitter===1?'制胜分':'未接到球');
+    if(this.t>=f.second){
+      const a=this.hitter===1?this.p:this.cpu;
+      const reason=f.drop?'短球得分':f.lob?'挑高过顶':a.shot.includes('扣杀')?'扣杀得分':a.shot.includes('截击')?'截击得分':f.volley?'穿越得分':f.serve?'ACE':this.hitter===1?'制胜分':'未接到球';
+      this.finish(this.hitter,reason)
+    }
   }
   update(dt){
     while(dt>1e-8){const h=Math.min(dt,1/120);this.step(h);dt-=h}

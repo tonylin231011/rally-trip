@@ -203,3 +203,45 @@ test('highlights keep only simulated state and stay bounded when scrubbing',()=>
   assert.ok(h.play());assert.equal(h.frames[0].lm,undefined);h.seek(2);assert.ok(h.advance(1));assert.equal(h.paused,true);
   h.seek(.4);assert.ok(h.advance(0).ball);assert.ok(h.pending.length<640);
 });
+
+function returnShot(at,power,gesture={},hand=1){
+  let grade;
+  const m=new Match({motion:true,hand},(k,v)=>{if(k==='grade')grade=v},seeded(125));
+  m.ball={x:0,y:1.32,z:-11.6};m.strike(-1,0,8.8,1.25,false,.7);
+  while(m.left>at)m.update(.001);
+  m.swing(0,power,gesture);
+  while(m.queued)m.update(.001);
+  return {speed:m.speed,shot:grade?.stroke,x:m.f.x,z:m.f.z,contact:m.f.from.z};
+}
+test('same incoming ball changes depth, speed, contact and angle with swing',()=>{
+  const soft=returnShot(.065,.22),drive=returnShot(.065,.97);
+  const early=returnShot(.21,.97,{side:1}),late=returnShot(-.075,.97,{side:1});
+  assert.ok(drive.speed-soft.speed>25&&drive.z<soft.z-4);
+  assert.ok(early.contact<drive.contact&&drive.contact<late.contact);
+  assert.ok(early.x<-.6&&late.x>.6&&drive.speed>late.speed);
+  assert.match(returnShot(.065,.97,{side:-1}).shot,/反手/);
+  assert.match(returnShot(.065,.97,{side:-1},-1).shot,/正手/);
+});
+test('net player volleys before bounce, high lob clears them and serves must bounce',()=>{
+  function intercept(z,time,serve=false){
+    const m=new Match({},()=>{},seeded(12));m.p.z=4;m.p.net=true;
+    m.ball={x:0,z:-10,y:1.3};m.strike(-1,0,z,time,serve,.7,{lob:time>1.6});
+    return m.f;
+  }
+  const cut=intercept(9,1.15);
+  assert.ok(cut.contact>cut.tn&&cut.contact<cut.time);
+  for(const f of [intercept(10,2.2),intercept(5,1,true)])assert.ok(f.contact>f.time);
+});
+test('frame motion distinguishes the same sweep at two velocities',()=>{
+  const sweep=delay=>{
+    const flow=new FrameMotion();
+    for(let i=0;i<3;i++){
+      const pixels=new Uint8Array(96*72*4);
+      for(let y=20;y<45;y++)pixels.fill(255,4*(y*96+60-i*9),4*(y*96+70-i*9));
+      const shot=flow.read(pixels,i*delay);
+      if(shot)return shot;
+    }
+  };
+  assert.ok(sweep(45).power>sweep(135).power+.25);
+  assert.equal(sweep(45).side,-1);
+});

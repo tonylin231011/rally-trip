@@ -246,7 +246,7 @@ export class Arena{
       else if(a.hitAge<.555||a.wind>.08){
         const hitting=a.hitAge<.555;
         const dir=(hitting?a.swingSide||a.sideHit:a.sideHit)*side*flip;
-        const serve=a.serve&&(m.phase==='toss'||hitting);
+        const serve=a.overhead||a.serve&&(m.phase==='toss'||hitting);
         tile=32+(serve?40:dir<0?20:0)+(hitting?7+Math.min(12,Math.floor(a.hitAge/.043)):a.drive>.79?7:Math.max(0,Math.round(7*a.wind)-1));
       }else if(Math.hypot(a.dx,a.dz)>.45)tile=8+(a.dx*flip>0?12:0)+Math.floor(a.step*6/pi)%12;
       const ax=tile%10*384,ay=Math.floor(tile/10)*320;
@@ -269,7 +269,7 @@ export class Arena{
       this.trail=[];this.kick=v.side===1?v.q*.072:0;
       this.pulses.push({age:0,position:v.position,hit:true});
       const col=v.side<0?'#94e8ff':v.q>.73?'#e4ff3f':'#fff';
-      this.burst(v.position,col,v.side===1?19:7);
+      this.burst(v.position,col,v.side===1?Math.round(6+21*v.q):7);
     }else if(k==='bounce'){
       this.pulses.push({age:0,position:{x:v.x,y:.02,z:v.z},good:v.good});
     }else if(k==='point'&&v.winner===1)this.burst(m.ball,this.theme.spark,34);
@@ -374,8 +374,8 @@ export class Arena{
     c.rotate(m.clock*8);c.strokeStyle='#ffffed';c.lineWidth=r*.124;c.beginPath();c.moveTo(-.87*r,.4*r);
     c.bezierCurveTo(.2*r,1.1*r,-.2*r,-1.1*r,.87*r,-.4*r);c.stroke();c.restore();
     if(settings.guide&&m.left<.69&&!m.missed&&!(m.phase==='toss'&&m.server===-1)){
-      const f=clamp((m.left-.035)/.64,0,1);
-      ring(c,u,v,r+(8+f*36)*scale,r+(8+f*36)*scale,m.timing?'#e6ff36':'#ffffffbd',2.5*scale);
+      const f=clamp(Math.abs(m.left-.065)/.64,0,1);
+      ring(c,u,v,r+(8+f*36)*scale,r+(8+f*36)*scale,m.timing?(m.left<-.01?'#ff9866':Math.abs(m.left-.065)<.058?'#fff':'#e6ff36'):'#ffffffbd',3*scale);
     }
   }
 }

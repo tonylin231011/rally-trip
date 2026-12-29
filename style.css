@@ -241,3 +241,5 @@ p,.sub{color:#c8d8ef;line-height:1.69;font-size:.92em}
   #instruction{bottom:5.2%}
   .option{margin-top:.54em}.line{padding:.41em 0}.footer{margin-top:.7em} h2{font-size:1.56em}
 }
+
+#grade .pace{display:block;height:4px;margin:.4em 0;background:#ffffff38;border-radius:4px;overflow:hidden}#grade .pace i{display:block;height:100%;background:linear-gradient(90deg,#68e9dc,#ecff47)}#grade .pace+small{font-size:.69em;color:#d1e0ec}

@@ -102,7 +102,7 @@ function help(){
   helpBack=panel;
   modal('help',title('HOW TO PLAY','第一拍，从这里开始')+
     '<div class="guide"><i>1</i><div><b>原地站好，角色自动追球</b><p>正对镜头，留足挥臂空间。「免校准开打」直接感应画面里的运动，请固定镜头、避开走动的人。「精准体感」举惯用手，向左、向右各试挥一次。</p></div>'+
-    '<i>2</i><div><b>看球上的圆圈，变绿时挥拍</b><p>体感模式自动抛球。用惯用手从一侧向另一侧挥过身前，向左挥打左路，向右挥打右路，向上轻提打中路。收拍停一下再挥。</p></div>'+
+    '<i>2</i><div><b>看球上的圆圈，变绿时挥拍</b><p>体感模式自动抛球。用惯用手从一侧向另一侧挥过身前，从持拍侧起挥打正手，从另一侧起挥打反手。快挥打深，轻挡放短。比赛中向上挑高球，压住对方后自动上网。白圈时击球最佳，橙圈偏晚。键盘按住 Shift 击球放短，↑ 挑高。</p></div>'+
     '<i>3</i><div><b>控制线路，调动对手</b><p>键盘按空格抛球，按 ←、空格、→ 直接回球。鼠标或触屏可点画面左、中、右区域。提前太多会出界，错过两次发球丢一分。</p></div>'+
     '<i>4</i><div><b>四种玩法</b><p>快速赛抢 5 分。环球赛每站抢 2 分，三站赢两站夺冠。练习场后六球瞄准发光圆。一球穿越共 12 球，每连回 2 球换景。按 Esc 或右上角按钮暂停，精准体感还可双手举过肩一秒暂停。</p></div></div>'+
     buttons(button('back','知道了','primary','check')));
@@ -180,7 +180,7 @@ function onPose({lm,a,other,swing,now,simple,activity}){
     }
     if(screen!=='play'||panel||!match||!$('rotate').hidden)return;
     $('live').style.setProperty('--motion',Math.round(activity*100)+'%');
-    if(swing&&wait<=0&&match.timing)match.swing(swing.dir,swing.power);
+    if(swing&&wait<=0&&match.left<=match.window+.08&&!match.missed)match.swing(swing.dir,swing.power,swing);
     else if(swing)camera.flow.last=-Infinity;
     return;
   }
@@ -249,7 +249,7 @@ function onPose({lm,a,other,swing,now,simple,activity}){
   }
   if(screen==='clip'&&a)gesture(a,now);
   if(screen==='play'&&a&&swing&&wait<=0&&!handPauseAt&&$('rotate').hidden){
-    const result=match.swing(swing.dir,swing.power);
+    const result=match.swing(swing.dir,swing.power,swing);
     if(!result&&match.phase==='setup')sfx.play('early');
   }
 }
@@ -370,17 +370,20 @@ function event(k,v){
     setHTML('grade','<strong>+'+v.award+'</strong><small>'+(v.swap?'穿越 · '+sceneName():'再回一球穿越')+'</small>');
     gradeUntil=match.clock+1.07;
   }
+  if(k==='reach'){setHTML('grade','<strong>差一步</strong><small>来球超出接球范围</small>');gradeUntil=match.clock+.7}
   if(k==='grade'||k==='early'){
     const msg=k==='early'?'再等一下':({perfect:'完美击球',good:'好球',soon:'挥早了',late:'挥晚了'})[v.result];
-    const line=k==='early'?'':(v.dir<0?'左路':v.dir>0?'右路':'中路')+'　'+match.speed+' km/h';
-    setHTML('grade','<strong>'+msg+'</strong><small>'+line+'</small>');
+    const line=k==='early'?'等球靠近再挥':(v.dir<0?'左路':v.dir>0?'右路':'中路')+'　'+match.speed+' km/h';
+    const detail=k==='early'?'':v.stroke+' · '+msg;
+    const meter=k==='early'?'':'<span class="pace"><i style="width:'+Math.round(v.power*100)+'%"></i></span><small>'+ (Math.abs(v.offset)<25?'正中甜区':(v.offset>0?'早 ':'晚 ')+Math.abs(v.offset)+' ms')+'　力度 '+Math.round(v.power*100)+'%</small>';
+    setHTML('grade','<strong>'+(detail||msg)+'</strong><small>'+line+'</small>'+meter);
     gradeUntil=match.clock+.89;
   }
   if(k==='fault')setHTML('callout',v.reason+'<small>'+(v.letBall?'本次发球重来':'还有一次发球机会')+'</small>');
   if(k==='point'){
     const win=v.winner===1,tag=match.warp?(win?'挑战完成':'连击中断'):match.practice?v.reason:win?'我方得分':'对手得分';
     let detail=match.warp?match.stats.points+' 分 · '+match.stats.tries+' / 12':match.practice?(match.index+1)+' / 10':v.reason+'　·　'+match.scores.join(' : ');
-    if(v.reason==='未接到球')detail=match.failures>=2?'球落地时开始引拍':'等圆圈变绿再挥拍';
+    if(v.reason==='未接到球'&&!match.duel)detail=match.failures>=2?'球落地时开始引拍':'等圆圈变绿再挥拍';
     setHTML('callout',(win?'<strong>'+tag+'</strong>':tag)+'<small>'+detail+'</small>');
   }
 }
@@ -488,16 +491,17 @@ function hud(){
     tip=handFree?'准备自动抛球':touch?'轻触屏幕抛球':'按空格或点击抛球';
   }else if((m.incoming||myToss)&&!m.missed){
     if(m.queued)tip='已挥拍';
+    else if(m.left< -m.grace)tip='错过击球点';
     else if(m.timing){
       hot=true;tip=handFree?'挥拍！':touch?'击球！':'击球！　←　空格　→';
     }else if(myToss)tip='等球下落';
-    else if(m.left<.89&&opts.guide)tip='准备挥拍';
+    else if(m.left<.89&&opts.guide)tip=m.f?.volley?(m.intercept.y>1.68?'高球 · 准备扣杀':'网前 · 准备截击'):m.f?.drop?'短球 · 向前追':'准备挥拍';
   }
   setText('instruction',tip);$('instruction').classList.toggle('hot',hot);
   $('meter').hidden=!(opts.guide&&wait<=0&&(m.incoming||myToss)&&!m.missed&&!m.queued&&m.left<.93);
   if(!$('meter').hidden){
     const percent=x=>100*clamp((.93-x)/1.15,0,1)+'%';
-    const fill=$('meter').firstElementChild;fill.style.left=percent(m.window);fill.style.width=(m.window+.165)/1.15*100+'%';
+    const fill=$('meter').firstElementChild;fill.style.left=percent(m.window);fill.style.width=(m.window+m.grace)/1.15*100+'%';
     $('meter').lastElementChild.style.left=percent(m.left);
   }
 }
@@ -601,11 +605,11 @@ document.addEventListener('click',e=>{
     reflect();if(panel==='input')selectInput();else settings();
   }
 });
-function press(dir){
+function press(dir,power=1,lift=false){
   if(!match||screen!=='play'||panel||!$('rotate').hidden)return;
   if(wait>0){wait=0;return}
   if(['point','fault'].includes(match.phase)){if(match.t>.43)match.advance();return}
-  match.swing(dir,1);
+  match.swing(dir,power,{lift});
 }
 window.addEventListener('keydown',e=>{
   if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -623,7 +627,7 @@ window.addEventListener('keydown',e=>{
     return;
   }
   const dir={KeyA:-1,ArrowLeft:-1,KeyD:1,ArrowRight:1,Space:0,ArrowUp:0,KeyS:0}[k];
-  if(dir!=null){e.preventDefault();press(dir)}
+  if(dir!=null){e.preventDefault();press(dir,e.shiftKey?.26:1,k==='ArrowUp')}
   if(k==='KeyP')pause();
 });
 $('stage').addEventListener('pointerdown',e=>{

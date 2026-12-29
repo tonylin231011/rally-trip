@@ -81,7 +81,9 @@ export class SwingReader{
     if(Math.abs(de)<.025&&Math.abs(dx)<threshold*1.42&&!forward&&!high)return;
     this.idle=false;this.last=this.slowAt=ms;
     const dir=Math.abs(dx)>Math.max(.27,Math.abs(dy)*.59)?Math.sign(dx):0;
-    return {dir,power:clamp(.3+Math.hypot(dx,dy)/dt*.112,.48,1),range:Math.hypot(dx,dy)};
+    const speedArm=Math.hypot(dx,dy,dz*.35)/dt;
+    return {dir,power:clamp(.16+(speedArm-1.8)*.097,.16,1),range:Math.hypot(dx,dy),
+      side:Math.abs(start.x)>.31?Math.sign(start.x):-dir,lift:dy>Math.abs(dx)*1.18&&dy>.48};
   }
 }
 
@@ -121,8 +123,12 @@ export class FrameMotion{
     const dx=x-this.first.x,dy=y-this.first.y;
     if(now-this.first.t<38||now-this.last<550)return;
     if(Math.hypot(dx,dy)<.034&&area<(compact?.012:.021))return;
+    const rate=Math.hypot(dx,dy)*1000/(now-this.first.t);
+    const origin=this.first.x-.5;
     this.first=null;this.last=now;
     return {dir:Math.abs(dx)>Math.max(.026,Math.abs(dy)*.65)?Math.sign(dx):0,
-      power:clamp(.55+area*6,.55,1)};
+      side:Math.abs(origin)>.085?Math.sign(origin):-Math.sign(dx),
+      lift:-dy>Math.max(.055,Math.abs(dx)*1.25),
+      power:clamp(.12+rate*.4+Math.min(.16,area*1.7),.16,1)};
   }
 }
