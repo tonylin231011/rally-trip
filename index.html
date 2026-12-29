@@ -8,11 +8,6 @@
 <link rel="icon" href="assets/logo.svg">
 <link rel="stylesheet" href="style.css">
 <link rel="preload" href="assets/hero0.png" as="image">
-<link rel="modulepreload" href="src/main.mjs">
-<link rel="modulepreload" href="src/match.mjs">
-<link rel="modulepreload" href="src/arena.mjs">
-<link rel="modulepreload" href="vendor/three.module.min.js">
-<link rel="modulepreload" href="vendor/three.core.min.js">
 </head>
 <body>
 <main id="game">
@@ -101,6 +96,7 @@
     if(b)b.onclick=function(){location.href=location.pathname+'?v='+Date.now()};
   }
   document.body.appendChild(box);
+  window.__rallyBootFail=function(){fail('游戏文件没下载下来，请检查网络后重试。')};
   window.__rallyReady=function(){ready=true;box.style.display='none'};
   setTimeout(loading,900);
   setTimeout(function(){fail()},20000);
@@ -110,11 +106,26 @@
     while(t&&t.tagName!=='BUTTON')t=t.parentNode;
     if(t)loading();
   },true);
+  function detail(e){
+    var m='',f='',l='';
+    try{
+      if(e&&e.message)m=String(e.message);
+      else if(e&&e.reason)m=String((e.reason&&e.reason.message)||e.reason);
+      if(e&&e.filename)f=String(e.filename).split('/').pop();
+      if(e&&e.lineno)l=':'+e.lineno;
+    }catch(_){}
+    var s=(m+(f?' ('+f+l+')':'')).replace(/[<>&]/g,'');
+    return s.length>180?s.slice(0,180)+'…':s;
+  }
   window.addEventListener('error',function(e){
     var t=e&&e.target;
-    if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK'))fail('游戏文件没下载下来，请检查网络后重试。');
+    if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK')){fail('游戏文件没下载下来，请检查网络后重试。');return}
+    if(!ready)fail('游戏加载出错：'+(detail(e)||'未知错误'));
   },true);
+  window.addEventListener('unhandledrejection',function(e){
+    if(!ready)fail('游戏加载出错：'+(detail(e)||'未知错误'));
+  });
 })();
 </script>
-<script type="module" src="src/main.mjs"></script>
+<script src="src/bundle.js?v=3" onerror="window.__rallyBootFail&&window.__rallyBootFail()"></script>
 </body></html>
