@@ -78,6 +78,11 @@ let slowFrames = 0,
   fastFrames = 0,
   swipe = null;
 const camera = new Camera($('camera'), onPose, cameraError);
+camera.onStatus = t => {
+  const el = $('calinfo');
+  if (el) el.textContent = t;
+};
+const directLabel = () => matchMedia('(pointer:coarse)').matches ? '改用触屏游玩' : '改用按键';
 const replay = new Replay();
 let freeze = false,
   handPauseAt = 0,
@@ -282,7 +287,7 @@ function cameraError(text) {
     toast('摄像头已断开，可继续用按键游玩');
     return;
   }
-  modal('cameraError', title('CAMERA', '摄像头未连接') + '<p id="deviceError"></p>' + (text.includes('模型') || text.includes('识别') ? buttons(button('simple', '免校准开打', 'primary', 'camera')) : '') + buttons(menuCalibration ? button('home', '返回选场', 'secondary', 'home') : button('direct', '改用按键', 'secondary', 'key'), button('motion', '重新连接', 'primary', 'camera')));
+  modal('cameraError', title('CAMERA', '摄像头未连接') + '<p id="deviceError"></p>' + (text.includes('模型') || text.includes('识别') ? buttons(button('simple', '免校准开打', 'primary', 'camera')) : '') + buttons(menuCalibration ? button('home', '返回选场', 'secondary', 'home') : button('direct', directLabel(), 'primary', 'key'), button('motion', '重新连接摄像头', 'secondary', 'camera')));
   setText('deviceError', text);
 }
 function calibrate(forMenu = false) {
@@ -294,7 +299,7 @@ function calibrate(forMenu = false) {
   lastPose = performance.now();
   calibrationRange = [];
   camera.reader.gain = 1;
-  modal('cal', title('MOTION   /   ' + (opts.hand === 1 ? '右手' : '左手'), '空手试挥') + '<div class="cal-steps"><b></b><b></b><b></b></div><div class="captureBox"><canvas id="calview"></canvas><video hidden muted autoplay playsinline id="mirror"></video><button class="previewBtn" data-act="preview">显示取景</button></div><h3 id="calinfo">正在连接摄像头…</h3><p id="calhint">让肩膀和手腕入镜。看不到动作时可直接免校准开打。</p>' + buttons(button('simple', '免校准开打', 'primary', 'camera')) + buttons(forMenu ? button('home', '返回选场', 'secondary', 'home') : button('direct', '改用按键', 'secondary', 'key'), button('switchHand', '切换惯用手', 'secondary', 'retry')) + '<p id="latency" class="sub" style="text-align:center;margin-top:.62em;font-size:.77em">仅在本机识别，不录制、不上传</p>');
+  modal('cal', title('MOTION   /   ' + (opts.hand === 1 ? '右手' : '左手'), '空手试挥') + '<div class="cal-steps"><b></b><b></b><b></b></div><div class="captureBox"><canvas id="calview"></canvas><video hidden muted autoplay playsinline id="mirror"></video><button class="previewBtn" data-act="preview">显示取景</button></div><h3 id="calinfo">正在连接摄像头…</h3><p id="calhint">让肩膀和手腕入镜。看不到动作时可直接免校准开打。</p>' + buttons(button('simple', '免校准开打', 'primary', 'camera')) + buttons(forMenu ? button('home', '返回选场', 'secondary', 'home') : button('direct', directLabel(), 'secondary', 'key'), button('switchHand', '切换惯用手', 'secondary', 'retry')) + '<p id="latency" class="sub" style="text-align:center;margin-top:.62em;font-size:.77em">仅在本机识别，不录制、不上传</p>');
   drawBones(null, opts.hand);
   camera.hand = opts.hand;
   camera.start();
@@ -302,7 +307,7 @@ function calibrate(forMenu = false) {
 function simpleStart() {
   reconnect = screen === 'play';
   menuCalibration = false;
-  modal('cal', title('MOTION', '免校准开打') + '<h3 id="calinfo">正在连接摄像头…</h3><p>允许摄像头后直接开始。保持镜头稳定，绿圈亮时在胸前横向挥手。仅本机处理。</p>' + buttons(button('direct', '改用按键', 'secondary', 'key')));
+  modal('cal', title('MOTION', '免校准开打') + '<h3 id="calinfo">正在连接摄像头…</h3><p>允许摄像头后直接开始。保持镜头稳定，绿圈亮时在胸前横向挥手。仅本机处理。</p>' + buttons(button('direct', directLabel(), 'secondary', 'key')));
   if (!camera.useSimple()) camera.start(true);
 }
 function onPose({
@@ -592,7 +597,7 @@ function resume(replay = false) {
 function lost() {
   cameraLock = true;
   restore = false;
-  modal('lost', title('TRACKING PAUSED', '暂时看不到挥拍手') + '<p>比分已保留。让肩、肘和惯用手重新入镜，站稳后自动倒数，重发当前一分。</p>' + buttons(button('simple', '免校准继续', 'primary', 'camera')) + buttons(button('direct', '改用按键', 'secondary', 'key'), button('motion', '重新校准', 'primary', 'camera')) + button('home', '返回选场', 'link'), false, false);
+  modal('lost', title('TRACKING PAUSED', '暂时看不到挥拍手') + '<p>比分已保留。让肩、肘和惯用手重新入镜，站稳后自动倒数，重发当前一分。</p>' + buttons(button('simple', '免校准继续', 'primary', 'camera')) + buttons(button('direct', directLabel(), 'secondary', 'key'), button('motion', '重新校准', 'primary', 'camera')) + button('home', '返回选场', 'link'), false, false);
 }
 function direct() {
   camera.stop();
@@ -1084,7 +1089,7 @@ window.addEventListener('keydown', e => {
 });
 $('stage').addEventListener('pointerdown', e => {
   var _e$target$closest;
-  if (panel || !e.isPrimary || e.target.closest('[data-act]')) return;
+  if (panel || e.isPrimary === false || e.target.closest('[data-act]')) return;
   swipe = {
     x: e.clientX,
     y: e.clientY,
@@ -1092,7 +1097,7 @@ $('stage').addEventListener('pointerdown', e => {
   };
 });
 $('stage').addEventListener('pointerup', e => {
-  if (!swipe || !e.isPrimary) return;
+  if (!swipe || e.isPrimary === false) return;
   const x = e.clientX,
     delta = x - swipe.x;
   const dir = swipe.dir != null ? Number(swipe.dir) : Math.abs(delta) > 30 ? Math.sign(delta) : x < innerWidth * .38 ? -1 : x > innerWidth * .62 ? 1 : 0;
@@ -1100,6 +1105,16 @@ $('stage').addEventListener('pointerup', e => {
   press(dir);
 });
 $('stage').addEventListener('pointercancel', () => swipe = null);
+if (!window.PointerEvent) {
+  const asPointer = (t, target) => ({ isPrimary: true, clientX: t.clientX, clientY: t.clientY, target });
+  $('stage').addEventListener('touchstart', e => {
+    if (e.changedTouches[0]) $('stage').dispatchEvent(Object.assign(new Event('pointerdown'), asPointer(e.changedTouches[0], e.target)));
+  }, { passive: true });
+  $('stage').addEventListener('touchend', e => {
+    if (e.changedTouches[0]) $('stage').dispatchEvent(Object.assign(new Event('pointerup'), asPointer(e.changedTouches[0], e.target)));
+  }, { passive: true });
+  $('stage').addEventListener('touchcancel', () => swipe = null);
+}
 document.addEventListener('visibilitychange', () => {
   camera.suspend(document.hidden);
   if (!document.hidden) return;
