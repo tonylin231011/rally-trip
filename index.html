@@ -8,6 +8,11 @@
 <link rel="icon" href="assets/logo.svg">
 <link rel="stylesheet" href="style.css">
 <link rel="preload" href="assets/hero0.png" as="image">
+<link rel="modulepreload" href="src/main.mjs">
+<link rel="modulepreload" href="src/match.mjs">
+<link rel="modulepreload" href="src/arena.mjs">
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="vendor/three.core.min.js">
 </head>
 <body>
 <main id="game">
@@ -78,5 +83,38 @@
  <video id="camera" autoplay playsinline muted hidden></video>
  <div id="rotate" hidden><i data-icon="rotate"></i>请横屏游玩</div>
 </main>
+<script>
+/* 启动看门狗（ES5，兼容旧平板浏览器）：模块未就绪时给可见反馈，不让用户对着死按钮猜 */
+(function(){
+  if(!window.globalThis)window.globalThis=window;
+  if(!Array.prototype.at)Array.prototype.at=function(n){n=Math.trunc(n)||0;if(n<0)n+=this.length;return n<0||n>=this.length?undefined:this[n]};
+  var ready=false,shown=false,failed=false;
+  var box=document.createElement('div');
+  box.id='bootHint';
+  box.setAttribute('style','position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:99;background:rgba(8,24,52,.92);color:#fff;padding:10px 18px;border-radius:999px;font:15px system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);display:none;text-align:center;max-width:92vw');
+  function show(html){box.innerHTML=html;box.style.display='block';shown=true}
+  function loading(){if(!ready&&!failed)show('正在加载游戏，网络慢时请稍等…')}
+  function fail(msg){
+    if(ready||failed)return;failed=true;
+    show((msg||'游戏加载失败，可能是网络慢或浏览器太旧。')+' <button id="bootRetry" style="margin-left:8px;padding:4px 14px;border:0;border-radius:999px;background:#dcff40;color:#10240a;font-size:15px">重试</button>');
+    var b=document.getElementById('bootRetry');
+    if(b)b.onclick=function(){location.href=location.pathname+'?v='+Date.now()};
+  }
+  document.body.appendChild(box);
+  window.__rallyReady=function(){ready=true;box.style.display='none'};
+  setTimeout(loading,900);
+  setTimeout(function(){fail()},20000);
+  document.addEventListener('click',function(e){
+    if(ready||failed)return;
+    var t=e.target;
+    while(t&&t.tagName!=='BUTTON')t=t.parentNode;
+    if(t)loading();
+  },true);
+  window.addEventListener('error',function(e){
+    var t=e&&e.target;
+    if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK'))fail('游戏文件没下载下来，请检查网络后重试。');
+  },true);
+})();
+</script>
 <script type="module" src="src/main.mjs"></script>
 </body></html>

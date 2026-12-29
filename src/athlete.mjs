@@ -1,237 +1,355 @@
+/* 已转译至 ES2017 兼容旧平板浏览器；改代码时勿用 ?. ?? ??= ||= .at() 等新语法/API，或改后重新转译 */
 import * as T from '../vendor/three.module.min.js';
-import {clamp} from './match.mjs';
-const V=(...a)=>new T.Vector3(...a), tau=Math.PI*2, up=V(0,1,0);
-const {sin,cos,abs,PI}=Math;
-const fabric=new T.MeshPhongMaterial({vertexColors:true,shininess:17,specular:0x15151a,side:T.DoubleSide});
-const gloss=new T.MeshPhongMaterial({vertexColors:true,shininess:40,specular:0x34313b,side:T.DoubleSide});
+import { clamp } from './match.mjs';
+const V = (...a) => new T.Vector3(...a),
+  tau = Math.PI * 2,
+  up = V(0, 1, 0);
+const {
+  sin,
+  cos,
+  abs,
+  PI
+} = Math;
+const fabric = new T.MeshPhongMaterial({
+  vertexColors: true,
+  shininess: 17,
+  specular: 0x15151a,
+  side: T.DoubleSide
+});
+const gloss = new T.MeshPhongMaterial({
+  vertexColors: true,
+  shininess: 40,
+  specular: 0x34313b,
+  side: T.DoubleSide
+});
 // Build one draw call per articulated piece. Profiles are [height, radius X, radius Z, offset Z, offset X].
-function part(parent,material=fabric){
-  const positions=[],normals=[],colors=[],indices=[];
-  const form=(geo,color,pos=V(),rotation=[0,0,0],scale=[1,1,1])=>{
-    const tint=new T.Color(color);
-    geo.scale(...scale);geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...rotation)));
-    geo.translate(pos.x,pos.y,pos.z);
-    const offset=positions.length/3;
-    const {position,normal}=geo.attributes;
-    positions.push(...position.array);normals.push(...normal.array);
-    for(let i=0;i<position.count;i++)colors.push(tint.r,tint.g,tint.b);
-    for(const idx of geo.index.array)indices.push(idx+offset);
+function part(parent, material = fabric) {
+  const positions = [],
+    normals = [],
+    colors = [],
+    indices = [];
+  const form = (geo, color, pos = V(), rotation = [0, 0, 0], scale = [1, 1, 1]) => {
+    const tint = new T.Color(color);
+    geo.scale(...scale);
+    geo.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(...rotation)));
+    geo.translate(pos.x, pos.y, pos.z);
+    const offset = positions.length / 3;
+    const {
+      position,
+      normal
+    } = geo.attributes;
+    positions.push(...position.array);
+    normals.push(...normal.array);
+    for (let i = 0; i < position.count; i++) colors.push(tint.r, tint.g, tint.b);
+    for (const idx of geo.index.array) indices.push(idx + offset);
     geo.dispose();
   };
-  const oval=(c,x,y,z,w,h,d,rot=[0,0,0],n=16)=>form(new T.SphereGeometry(1,n,Math.max(7,n*.67|0)),c,V(x,y,z),rot,[w,h,d]);
-  const profile=(c,rows,n=28,pleat=0)=>{
-    const verts=[],idx=[];
-    rows.forEach(([y,w,d=w,z=0,x=0],i)=>{
-      for(let j=0;j<n;j++){
-        const t=tau*j/n,f=1+pleat*cos(t*16)*(1-i/rows.length);
-        verts.push(x+w*sin(t)*f,y+pleat*.035*cos(t*16),z+d*cos(t)*f);
-        if(i){const a=(i-1)*n+j,b=(i-1)*n+(j+1)%n;idx.push(a,b,a+n,b,b+n,a+n)}
+  const oval = (c, x, y, z, w, h, d, rot = [0, 0, 0], n = 16) => form(new T.SphereGeometry(1, n, Math.max(7, n * .67 | 0)), c, V(x, y, z), rot, [w, h, d]);
+  const profile = (c, rows, n = 28, pleat = 0) => {
+    const verts = [],
+      idx = [];
+    rows.forEach(([y, w, d = w, z = 0, x = 0], i) => {
+      for (let j = 0; j < n; j++) {
+        const t = tau * j / n,
+          f = 1 + pleat * cos(t * 16) * (1 - i / rows.length);
+        verts.push(x + w * sin(t) * f, y + pleat * .035 * cos(t * 16), z + d * cos(t) * f);
+        if (i) {
+          const a = (i - 1) * n + j,
+            b = (i - 1) * n + (j + 1) % n;
+          idx.push(a, b, a + n, b, b + n, a + n);
+        }
       }
     });
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(verts,3));g.setIndex(idx);g.computeVertexNormals();form(g,c);
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(verts, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    form(g, c);
   };
-  const tube=(c,pts,r=.01,n=6,closed=false)=>form(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p=>V(...p)),closed),Math.max(8,pts.length*3),r,n,closed),c);
-  function finish(){
-    const g=new T.BufferGeometry();
-    for(const [name,arr] of [['position',positions],['normal',normals],['color',colors]])g.setAttribute(name,new T.Float32BufferAttribute(arr,3));
+  const tube = (c, pts, r = .01, n = 6, closed = false) => form(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(p => V(...p)), closed), Math.max(8, pts.length * 3), r, n, closed), c);
+  function finish() {
+    const g = new T.BufferGeometry();
+    for (const [name, arr] of [['position', positions], ['normal', normals], ['color', colors]]) g.setAttribute(name, new T.Float32BufferAttribute(arr, 3));
     g.setIndex(indices);
-    const mesh=new T.Mesh(g,material);
-    mesh.castShadow=true;mesh.receiveShadow=true;parent.add(mesh);return mesh;
+    const mesh = new T.Mesh(g, material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+    return mesh;
   }
-  return {oval,profile,tube,finish};
+  return {
+    oval,
+    profile,
+    tube,
+    finish
+  };
 }
-const cream=0xfffcf7, skin=0xffb17c,coral=0xff493f,navy=0x14224a,mint=0x05d1c5;
-function makeHead(parent,girl){
-  const {oval,tube,finish}=part(parent,gloss);
-  const hair=girl?0x542419:0x222137,light=girl?0x783824:0x373453;
-  oval(skin,0,-.018,-.045,.322,.323,.306,[],32);
-  oval(hair,0,.066,.036,.359,.346,.338,[],32);
-  for(const d of [-1,1]){
-    oval(skin,.306*d,-.046,-.026,.06,.081,.052);
-    oval(0xe77a61,.322*d,-.044,-.067,.028,.043,.017);
-    if(girl)oval(mint,.327*d,-.104,-.056,.019,.019,.018);
-    const a=[0,-d*.32,0];
-    oval(cream,.124*d,-.033,-.322,.081,.096,.023,a);
-    oval(0x422037,.119*d,-.034,-.337,.056,.077,.024,a);
-    oval(0x171629,.118*d,-.023,-.354,.043,.063,.017,a);
-    oval(cream,.119*d-.016,-.001,-.371,.018,.022,.011);
-    oval(0xff907e,.196*d,-.131,-.268,.054,.021,.01,[0,-d*.63,0]);
-    tube(hair,[[d*.05,.077,-.331],[d*.129,.113,-.31],[d*.195,.103,-.274]],.013);
-    tube(hair,[[d*.049,-.008,-.339],[d*.119,.058,-.336],[d*.211,.018,-.293]],.01);
-    oval(hair,d*.279,.115,-.121,.07,.17,.109,[.12,0,d*.25]);
+const cream = 0xfffcf7,
+  skin = 0xffb17c,
+  coral = 0xff493f,
+  navy = 0x14224a,
+  mint = 0x05d1c5;
+function makeHead(parent, girl) {
+  const {
+    oval,
+    tube,
+    finish
+  } = part(parent, gloss);
+  const hair = girl ? 0x542419 : 0x222137,
+    light = girl ? 0x783824 : 0x373453;
+  oval(skin, 0, -.018, -.045, .322, .323, .306, [], 32);
+  oval(hair, 0, .066, .036, .359, .346, .338, [], 32);
+  for (const d of [-1, 1]) {
+    oval(skin, .306 * d, -.046, -.026, .06, .081, .052);
+    oval(0xe77a61, .322 * d, -.044, -.067, .028, .043, .017);
+    if (girl) oval(mint, .327 * d, -.104, -.056, .019, .019, .018);
+    const a = [0, -d * .32, 0];
+    oval(cream, .124 * d, -.033, -.322, .081, .096, .023, a);
+    oval(0x422037, .119 * d, -.034, -.337, .056, .077, .024, a);
+    oval(0x171629, .118 * d, -.023, -.354, .043, .063, .017, a);
+    oval(cream, .119 * d - .016, -.001, -.371, .018, .022, .011);
+    oval(0xff907e, .196 * d, -.131, -.268, .054, .021, .01, [0, -d * .63, 0]);
+    tube(hair, [[d * .05, .077, -.331], [d * .129, .113, -.31], [d * .195, .103, -.274]], .013);
+    tube(hair, [[d * .049, -.008, -.339], [d * .119, .058, -.336], [d * .211, .018, -.293]], .01);
+    oval(hair, d * .279, .115, -.121, .07, .17, .109, [.12, 0, d * .25]);
   }
-  oval(skin,0,-.108,-.342,.035,.028,.026);
-  tube(0x90322b,[[-.072,-.175,-.294],[0,-.198,-.291],[.072,-.175,-.294]],.009);
-  if(girl){
-    oval(light,-.108,.232,-.206,.244,.113,.145,[0,0,.42],24);
-    oval(hair,.181,.223,-.174,.177,.103,.132,[0,0,-.57],22);
-    for(let i=-4;i<=4;i++){
-      const a=i*.316;
-      tube(i%2?0x652c1c:0x743921,[[sin(a)*.285,-.109,.04+cos(a)*.28],[sin(a)*.35,.068,.038+cos(a)*.331],[sin(a)*.275,.241,.05+cos(a)*.28],[sin(a)*.085,.346,.21]],.011);
+  oval(skin, 0, -.108, -.342, .035, .028, .026);
+  tube(0x90322b, [[-.072, -.175, -.294], [0, -.198, -.291], [.072, -.175, -.294]], .009);
+  if (girl) {
+    oval(light, -.108, .232, -.206, .244, .113, .145, [0, 0, .42], 24);
+    oval(hair, .181, .223, -.174, .177, .103, .132, [0, 0, -.57], 22);
+    for (let i = -4; i <= 4; i++) {
+      const a = i * .316;
+      tube(i % 2 ? 0x652c1c : 0x743921, [[sin(a) * .285, -.109, .04 + cos(a) * .28], [sin(a) * .35, .068, .038 + cos(a) * .331], [sin(a) * .275, .241, .05 + cos(a) * .28], [sin(a) * .085, .346, .21]], .011);
     }
-    oval(mint,0,.354,.226,.14,.105,.125);
-  }else{
-    for(let i=-3;i<=3;i++)oval(i%2?light:hair,i*.079,.309-abs(i)*.022,-.05,.108,.2-abs(i)*.012,.2,[.12,0,-.46],14);
-    oval(cream,0,.173,0,.373,.079,.375);
-    oval(0x336bff,0,.177,0,.376,.036,.378);
+    oval(mint, 0, .354, .226, .14, .105, .125);
+  } else {
+    for (let i = -3; i <= 3; i++) oval(i % 2 ? light : hair, i * .079, .309 - abs(i) * .022, -.05, .108, .2 - abs(i) * .012, .2, [.12, 0, -.46], 14);
+    oval(cream, 0, .173, 0, .373, .079, .375);
+    oval(0x336bff, 0, .177, 0, .376, .036, .378);
   }
   return finish();
 }
-function tail(parent){
-  const {profile,tube,finish}=part(parent,gloss);
-  profile(0x602918,[[-.59,.001,.001,.49,.158],[-.55,.068,.065,.395,.086],[-.452,.125,.106,.34,.014],[-.30,.17,.155,.302,-.034],[-.17,.195,.18,.269,-.035],[-.04,.18,.193,.218,-.024],[.082,.146,.17,.159],[.133,.106,.099,.122],[.14,0,0,.118]]);
-  for(let i=-3;i<=3;i++){
-    const a=i*.36;
-    tube(i%2?0x763324:0x512316,[[.064*sin(a),.11,.14+.068*cos(a)],[.18*sin(a)-.032,-.06,.22+.19*cos(a)],[.165*sin(a)-.039,-.28,.299+.153*cos(a)],[.116*sin(a)+.018,-.457,.34+.101*cos(a)],[.145,-.574,.49]],.014);
+function tail(parent) {
+  const {
+    profile,
+    tube,
+    finish
+  } = part(parent, gloss);
+  profile(0x602918, [[-.59, .001, .001, .49, .158], [-.55, .068, .065, .395, .086], [-.452, .125, .106, .34, .014], [-.30, .17, .155, .302, -.034], [-.17, .195, .18, .269, -.035], [-.04, .18, .193, .218, -.024], [.082, .146, .17, .159], [.133, .106, .099, .122], [.14, 0, 0, .118]]);
+  for (let i = -3; i <= 3; i++) {
+    const a = i * .36;
+    tube(i % 2 ? 0x763324 : 0x512316, [[.064 * sin(a), .11, .14 + .068 * cos(a)], [.18 * sin(a) - .032, -.06, .22 + .19 * cos(a)], [.165 * sin(a) - .039, -.28, .299 + .153 * cos(a)], [.116 * sin(a) + .018, -.457, .34 + .101 * cos(a)], [.145, -.574, .49]], .014);
   }
-  const mesh=finish();mesh.position.set(0,.393,.238);return mesh;
+  const mesh = finish();
+  mesh.position.set(0, .393, .238);
+  return mesh;
 }
-function body(parent,girl){
-  const {oval,tube,profile,finish}=part(parent);
-  const top=girl?coral:0x2446c4;
-  profile(top,[[.008,.148,.129],[.047,.217,.179],[.163,.187,.152],[.312,.23,.16],[.398,.247,.157],[.456,.17,.113],[.458,0]]);
-  profile(girl?0xd6292a:navy,[[-.006,.186,.15],[.022,.211,.169],[.07,.217,.181]]);
-  oval(skin,0,.501,0,.095,.131,.104);
-  if(girl){
-    oval(0xe52b32,0,.353,.128,.222,.161,.106,[-.27,0,0]);
-    oval(0xff6051,0,.437,.07,.263,.09,.201);
-    tube(0xff8172,[[-.19,.429,.156],[0,.454,.266],[.19,.429,.156]],.017);
-    for(const s of [-1,1])tube(cream,[[.045*s,.425,-.119],[.067*s,.266,-.161],[.086*s,.22,-.162]],.008);
-  }else{
-    for(const s of [-1,1])tube(cream,[[.044*s,.3,-.161],[.182*s,.399,-.109],[.222*s,.405,-.017]],.025);
-  }
-  return finish();
-}
-function makeRacket(parent,girl){
-  const {tube,oval,finish}=part(parent,gloss);
-  const accent=girl?mint:0xffae27;
-  tube(navy,[[0,-.17,0],[0,.05,0],[0,.218,0]],.035);
-  tube(cream,[[0,-.146,0],[0,0,0],[0,.143,0]],.038);
-  for(let i=0;i<7;i++)tube(0xced1e0,[[-.03,-.129+i*.04,-.024],[0,-.119+i*.04,-.038],[.03,-.109+i*.04,-.024]],.003);
-  oval(accent,0,-.157,0,.047,.02,.047);
-  for(const d of [-1,1])tube(navy,[[0,.166,0],[.059*d,.302,0],[.185*d,.455,0]],.023);
-  const edge=(a,z=0)=>[.218*Math.sin(a),.604+.279*Math.cos(a),z];
-  tube(navy,Array.from({length:32},(_,i)=>edge(tau*i/32)),.024,8,true);
-  tube(accent,Array.from({length:25},(_,i)=>edge(-2.1+4.2*i/24)),.026,8);
-  for(let k=-6;k<=6;k++){
-    const u=k/7,h=Math.sqrt(1-u*u);
-    const x=u*.218,y=.604+.279*u;
-    tube(0xdff8ff,[[x,.604-.279*h,0],[x,.604+.279*h,0]],.0029,3);
-    tube(0xdff8ff,[[-.218*h,y,0],[.218*h,y,0]],.0029,3);
+function body(parent, girl) {
+  const {
+    oval,
+    tube,
+    profile,
+    finish
+  } = part(parent);
+  const top = girl ? coral : 0x2446c4;
+  profile(top, [[.008, .148, .129], [.047, .217, .179], [.163, .187, .152], [.312, .23, .16], [.398, .247, .157], [.456, .17, .113], [.458, 0]]);
+  profile(girl ? 0xd6292a : navy, [[-.006, .186, .15], [.022, .211, .169], [.07, .217, .181]]);
+  oval(skin, 0, .501, 0, .095, .131, .104);
+  if (girl) {
+    oval(0xe52b32, 0, .353, .128, .222, .161, .106, [-.27, 0, 0]);
+    oval(0xff6051, 0, .437, .07, .263, .09, .201);
+    tube(0xff8172, [[-.19, .429, .156], [0, .454, .266], [.19, .429, .156]], .017);
+    for (const s of [-1, 1]) tube(cream, [[.045 * s, .425, -.119], [.067 * s, .266, -.161], [.086 * s, .22, -.162]], .008);
+  } else {
+    for (const s of [-1, 1]) tube(cream, [[.044 * s, .3, -.161], [.182 * s, .399, -.109], [.222 * s, .405, -.017]], .025);
   }
   return finish();
 }
-function limb(parent,type,girl){
-  const {oval,profile,finish}=part(parent);
-  const top=girl?coral:0x2446c4;
-  if(type==='sleeve'){
-    oval(top,0,.39,0,.108,.602,.105);
-    profile(girl?0xe83334:cream,[[.74,.092],[.82,.099],[.95,.089],[1,.078]]);
-    if(girl)profile(0xff6953,[[.74,.094],[.791,.099]]);
-  }else if(type==='arm'){
-    oval(skin,0,.43,0,.074,.69,.074);
-    profile(girl?mint:cream,[[.636,.064],[.685,.077],[.878,.074],[.89,.06]]);
-  }else if(type==='leg'){
-    oval(skin,0,.416,0,.109,.78,.114);
-    if(!girl)profile(navy,[[-.21,.112],[0,.132],[.75,.135],[.78,.111]]);
-  }else{
-    oval(skin,0,.414,0,.083,.702,.086);
-    profile(cream,[[.401,.081],[.433,.094],[.575,.086],[1,.074]]);
-    profile(girl?mint:navy,[[.484,.094],[.55,.091]]);
+function makeRacket(parent, girl) {
+  const {
+    tube,
+    oval,
+    finish
+  } = part(parent, gloss);
+  const accent = girl ? mint : 0xffae27;
+  tube(navy, [[0, -.17, 0], [0, .05, 0], [0, .218, 0]], .035);
+  tube(cream, [[0, -.146, 0], [0, 0, 0], [0, .143, 0]], .038);
+  for (let i = 0; i < 7; i++) tube(0xced1e0, [[-.03, -.129 + i * .04, -.024], [0, -.119 + i * .04, -.038], [.03, -.109 + i * .04, -.024]], .003);
+  oval(accent, 0, -.157, 0, .047, .02, .047);
+  for (const d of [-1, 1]) tube(navy, [[0, .166, 0], [.059 * d, .302, 0], [.185 * d, .455, 0]], .023);
+  const edge = (a, z = 0) => [.218 * Math.sin(a), .604 + .279 * Math.cos(a), z];
+  tube(navy, Array.from({
+    length: 32
+  }, (_, i) => edge(tau * i / 32)), .024, 8, true);
+  tube(accent, Array.from({
+    length: 25
+  }, (_, i) => edge(-2.1 + 4.2 * i / 24)), .026, 8);
+  for (let k = -6; k <= 6; k++) {
+    const u = k / 7,
+      h = Math.sqrt(1 - u * u);
+    const x = u * .218,
+      y = .604 + .279 * u;
+    tube(0xdff8ff, [[x, .604 - .279 * h, 0], [x, .604 + .279 * h, 0]], .0029, 3);
+    tube(0xdff8ff, [[-.218 * h, y, 0], [.218 * h, y, 0]], .0029, 3);
   }
   return finish();
 }
-function shoe(parent,girl){
-  const {oval,tube,finish}=part(parent);
-  const c=girl?0x0db7be:0x2358dc;
-  oval(0x23305a,0,-.085,-.066,.119,.043,.214);
-  oval(cream,0,-.061,-.064,.124,.069,.22);
-  oval(c,0,-.014,-.059,.12,.102,.202);
-  oval(cream,0,-.018,-.187,.109,.066,.09);
-  for(let i=0;i<3;i++)tube(cream,[[-.073,.041,-.07-i*.037],[0,.081-i*.012,-.07-i*.037],[.073,.041,-.07-i*.037]],.01);
-  oval(cream,0,.006,.118,.062,.026,.023);return finish();
+function limb(parent, type, girl) {
+  const {
+    oval,
+    profile,
+    finish
+  } = part(parent);
+  const top = girl ? coral : 0x2446c4;
+  if (type === 'sleeve') {
+    oval(top, 0, .39, 0, .108, .602, .105);
+    profile(girl ? 0xe83334 : cream, [[.74, .092], [.82, .099], [.95, .089], [1, .078]]);
+    if (girl) profile(0xff6953, [[.74, .094], [.791, .099]]);
+  } else if (type === 'arm') {
+    oval(skin, 0, .43, 0, .074, .69, .074);
+    profile(girl ? mint : cream, [[.636, .064], [.685, .077], [.878, .074], [.89, .06]]);
+  } else if (type === 'leg') {
+    oval(skin, 0, .416, 0, .109, .78, .114);
+    if (!girl) profile(navy, [[-.21, .112], [0, .132], [.75, .135], [.78, .111]]);
+  } else {
+    oval(skin, 0, .414, 0, .083, .702, .086);
+    profile(cream, [[.401, .081], [.433, .094], [.575, .086], [1, .074]]);
+    profile(girl ? mint : navy, [[.484, .094], [.55, .091]]);
+  }
+  return finish();
 }
-function between(mesh,a,b){
-  const v=b.clone().sub(a);mesh.scale.y=v.length();mesh.position.copy(a);
-  mesh.quaternion.setFromUnitVectors(up,v.normalize());
+function shoe(parent, girl) {
+  const {
+    oval,
+    tube,
+    finish
+  } = part(parent);
+  const c = girl ? 0x0db7be : 0x2358dc;
+  oval(0x23305a, 0, -.085, -.066, .119, .043, .214);
+  oval(cream, 0, -.061, -.064, .124, .069, .22);
+  oval(c, 0, -.014, -.059, .12, .102, .202);
+  oval(cream, 0, -.018, -.187, .109, .066, .09);
+  for (let i = 0; i < 3; i++) tube(cream, [[-.073, .041, -.07 - i * .037], [0, .081 - i * .012, -.07 - i * .037], [.073, .041, -.07 - i * .037]], .01);
+  oval(cream, 0, .006, .118, .062, .026, .023);
+  return finish();
 }
-function joint(a,b,pole,length){
-  const ab=b.clone().sub(a),h=Math.sqrt(Math.max(.0003,length*length-ab.lengthSq()*.25));
-  ab.normalize();pole.addScaledVector(ab,-pole.dot(ab)).normalize();
-  return a.clone().lerp(b,.5).addScaledVector(pole,h);
+function between(mesh, a, b) {
+  const v = b.clone().sub(a);
+  mesh.scale.y = v.length();
+  mesh.position.copy(a);
+  mesh.quaternion.setFromUnitVectors(up, v.normalize());
+}
+function joint(a, b, pole, length) {
+  const ab = b.clone().sub(a),
+    h = Math.sqrt(Math.max(.0003, length * length - ab.lengthSq() * .25));
+  ab.normalize();
+  pole.addScaledVector(ab, -pole.dot(ab)).normalize();
+  return a.clone().lerp(b, .5).addScaledVector(pole, h);
 }
 export class Player {
-  constructor(scene,girl){
-    this.root=new T.Group();scene.add(this.root);this.girl=girl;
-    this.torso=body(this.root,girl);this.head=makeHead(this.root,girl);
-    if(girl)this.hair=tail(this.head);
-    const p=part(this.root);
-    if(girl){
-      p.profile(cream,[[-.198,.321,.258],[-.182,.319,.252],[-.036,.249,.192],[.044,.181,.141]],96,.059);
-      p.profile(0xff9193,[[-.18,.32,.255],[-.171,.317,.254]],96,.056);
-    }else p.oval(navy,0,-.049,0,.24,.143,.172);
-    this.pelvis=p.finish();
-    this.limbs=[-1,1].map(s=>{
-      const h=part(this.root);
-      h.oval(skin,0,0,0,.077,.093,.082);h.oval(skin,-s*.052,.02,-.046,.043,.059,.04);
-      return {s,hand:h.finish(),arm:limb(this.root,'arm',girl),sleeve:limb(this.root,'sleeve',girl),thigh:limb(this.root,'leg',girl),calf:limb(this.root,'calf',girl),shoe:shoe(this.root,girl)};
+  constructor(scene, girl) {
+    this.root = new T.Group();
+    scene.add(this.root);
+    this.girl = girl;
+    this.torso = body(this.root, girl);
+    this.head = makeHead(this.root, girl);
+    if (girl) this.hair = tail(this.head);
+    const p = part(this.root);
+    if (girl) {
+      p.profile(cream, [[-.198, .321, .258], [-.182, .319, .252], [-.036, .249, .192], [.044, .181, .141]], 96, .059);
+      p.profile(0xff9193, [[-.18, .32, .255], [-.171, .317, .254]], 96, .056);
+    } else p.oval(navy, 0, -.049, 0, .24, .143, .172);
+    this.pelvis = p.finish();
+    this.limbs = [-1, 1].map(s => {
+      const h = part(this.root);
+      h.oval(skin, 0, 0, 0, .077, .093, .082);
+      h.oval(skin, -s * .052, .02, -.046, .043, .059, .04);
+      return {
+        s,
+        hand: h.finish(),
+        arm: limb(this.root, 'arm', girl),
+        sleeve: limb(this.root, 'sleeve', girl),
+        thigh: limb(this.root, 'leg', girl),
+        calf: limb(this.root, 'calf', girl),
+        shoe: shoe(this.root, girl)
+      };
     });
-    this.racket=makeRacket(this.root,girl);
+    this.racket = makeRacket(this.root, girl);
   }
-  pose(a,match,hand){
-    const side=a.side, mirror=this.girl?hand:1;
-    this.root.scale.x=mirror;this.root.rotation.y=this.girl?0:PI;
-    this.root.position.set(a.x,0,a.z);
-    const time=match.clock,run=clamp(Math.hypot(a.dx,a.dz)*.29,0,1);
-    const victory=match.phase==='point'&&match.winner===side;
-    const jump=victory?Math.max(0,sin((match.t-.18)*7.3))*clamp((1-match.t)*3,0,1):0;
-    const swing=a.hitAge<.56,age=a.hitAge;
-    const follow=swing?Math.min(1,age*5.8)*clamp((.57-age)*3.6,0,1):0;
-    const reach=swing?clamp(1-age*4.5,0,1):0;
-    const hit=(swing?a.swingSide||a.sideHit:a.sideHit)*side*mirror;
-    const drive=swing?0:a.drive||0;
-    const wind=swing?0:a.wind*(1-drive*.64);
-    const serve=a.serve&&(swing||match.phase==='toss');
-    const move=a.dx*side*mirror;
-    const y=.825+.018*sin(time*5)+.058*run*abs(sin(a.step))-.102*wind+.23*jump+.1*reach*(serve?1:0);
-    const angle=hit*(-wind*.93+follow*1.18-(hit<0?.77:.11)*reach)-move*.044;
-    const lean=-.046*move+.085*follow*hit;
-    this.pelvis.position.y=y;this.pelvis.rotation.set(.05,angle*.53,lean*.65);
-    this.torso.position.set(0,y,0);this.torso.rotation.set(-.16-.19*run,angle,lean,'YXZ');
-    const center=V(0,.44,0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
-    this.head.position.copy(center).add(V(.017*move,.302,-.02));
-    this.head.rotation.set(.045*sin(time*3)+.045*wind,angle*.32-(match.ball?clamp((match.ball.x-a.x)*.087,-.52,.52)*side*mirror:0),lean*.55);
-    if(this.hair)this.hair.rotation.set(-.12-.29*run+.14*sin(time*5)-.69*follow,-.57+.15*sin(time*4)+angle*.76,move*.11+.18*cos(time*4));
-    for(const {s,hand:handMesh,arm,sleeve,thigh,calf,shoe} of this.limbs){
-      const phase=a.step+(s<0?PI:0),lift=Math.max(0,cos(phase))*run;
-      const hip=V(s*.121,y,0);
-      const foot=V(s*(.345+.124*wind+.121*reach)+.225*sin(phase)*run*Math.sign(move),.13+.213*lift+.235*jump+.104*follow*(s===hit?1:0),s*(.045+.127*(wind+reach)*hit)+.18*sin(phase)*run);
-      const knee=joint(hip,foot,V(.39*s,0,-1),.395);
-      between(thigh,hip,knee);between(calf,knee,foot);
-      shoe.position.copy(foot);shoe.rotation.set(-lift*.76,-s*.34+angle*.28,-.12*move*run);
-      const sh=V(.209*s,.371,0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
-      const wrist=V(s*(.234+.098*run),y+.164+.055*sin(phase)*run,-.47+.17*run*sin(phase));
-      if(s===1){
-        wrist.lerp(serve?V(.33,y+.794,.115):V(.51*hit,y+.236,.197),wind);
-        wrist.lerp(V(-hit*.28,y+.619,-.48),follow);
-        const goal=serve?V(.37,1.756,-.245):V(.58*hit,clamp(drive?(match.intercept?.y||1):a.hitHeight,.68,1.47),-.354);
-        wrist.lerp(goal,reach||drive);
-        wrist.y+=jump*.44;
+  pose(a, match, hand) {
+    const side = a.side,
+      mirror = this.girl ? hand : 1;
+    this.root.scale.x = mirror;
+    this.root.rotation.y = this.girl ? 0 : PI;
+    this.root.position.set(a.x, 0, a.z);
+    const time = match.clock,
+      run = clamp(Math.hypot(a.dx, a.dz) * .29, 0, 1);
+    const victory = match.phase === 'point' && match.winner === side;
+    const jump = victory ? Math.max(0, sin((match.t - .18) * 7.3)) * clamp((1 - match.t) * 3, 0, 1) : 0;
+    const swing = a.hitAge < .56,
+      age = a.hitAge;
+    const follow = swing ? Math.min(1, age * 5.8) * clamp((.57 - age) * 3.6, 0, 1) : 0;
+    const reach = swing ? clamp(1 - age * 4.5, 0, 1) : 0;
+    const hit = (swing ? a.swingSide || a.sideHit : a.sideHit) * side * mirror;
+    const drive = swing ? 0 : a.drive || 0;
+    const wind = swing ? 0 : a.wind * (1 - drive * .64);
+    const serve = a.serve && (swing || match.phase === 'toss');
+    const move = a.dx * side * mirror;
+    const y = .825 + .018 * sin(time * 5) + .058 * run * abs(sin(a.step)) - .102 * wind + .23 * jump + .1 * reach * (serve ? 1 : 0);
+    const angle = hit * (-wind * .93 + follow * 1.18 - (hit < 0 ? .77 : .11) * reach) - move * .044;
+    const lean = -.046 * move + .085 * follow * hit;
+    this.pelvis.position.y = y;
+    this.pelvis.rotation.set(.05, angle * .53, lean * .65);
+    this.torso.position.set(0, y, 0);
+    this.torso.rotation.set(-.16 - .19 * run, angle, lean, 'YXZ');
+    const center = V(0, .44, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
+    this.head.position.copy(center).add(V(.017 * move, .302, -.02));
+    this.head.rotation.set(.045 * sin(time * 3) + .045 * wind, angle * .32 - (match.ball ? clamp((match.ball.x - a.x) * .087, -.52, .52) * side * mirror : 0), lean * .55);
+    if (this.hair) this.hair.rotation.set(-.12 - .29 * run + .14 * sin(time * 5) - .69 * follow, -.57 + .15 * sin(time * 4) + angle * .76, move * .11 + .18 * cos(time * 4));
+    for (const {
+      s,
+      hand: handMesh,
+      arm,
+      sleeve,
+      thigh,
+      calf,
+      shoe
+    } of this.limbs) {
+      const phase = a.step + (s < 0 ? PI : 0),
+        lift = Math.max(0, cos(phase)) * run;
+      const hip = V(s * .121, y, 0);
+      const foot = V(s * (.345 + .124 * wind + .121 * reach) + .225 * sin(phase) * run * Math.sign(move), .13 + .213 * lift + .235 * jump + .104 * follow * (s === hit ? 1 : 0), s * (.045 + .127 * (wind + reach) * hit) + .18 * sin(phase) * run);
+      const knee = joint(hip, foot, V(.39 * s, 0, -1), .395);
+      between(thigh, hip, knee);
+      between(calf, knee, foot);
+      shoe.position.copy(foot);
+      shoe.rotation.set(-lift * .76, -s * .34 + angle * .28, -.12 * move * run);
+      const sh = V(.209 * s, .371, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
+      const wrist = V(s * (.234 + .098 * run), y + .164 + .055 * sin(phase) * run, -.47 + .17 * run * sin(phase));
+      if (s === 1) {
+        var _match$intercept;
+        wrist.lerp(serve ? V(.33, y + .794, .115) : V(.51 * hit, y + .236, .197), wind);
+        wrist.lerp(V(-hit * .28, y + .619, -.48), follow);
+        const goal = serve ? V(.37, 1.756, -.245) : V(.58 * hit, clamp(drive ? ((_match$intercept = match.intercept) === null || _match$intercept === void 0 ? void 0 : _match$intercept.y) || 1 : a.hitHeight, .68, 1.47), -.354);
+        wrist.lerp(goal, reach || drive);
+        wrist.y += jump * .44;
         this.racket.position.copy(wrist);
-        const aim=V(.51,.75,-.31).lerp(serve?V(.34,.46,.78):V(.68*hit,.52,.59),wind);
-        aim.lerp(V(-hit*.613,.67,.084),follow);
-        aim.lerp(serve?V(.39,.8,-.25):V(hit*.87,.048,-.14),reach||drive);
-        this.racket.quaternion.setFromUnitVectors(up,aim.normalize());
-        this.racket.rotateY(.19*(wind-follow));
-      }else{
-        wrist.lerp(serve?V(.038,1.57,-.458):V(-.45*hit,y+.317,-.339),wind);
-        wrist.lerp(V(-.279,y+.22,.19),follow);
-        wrist.lerp(hit<0&&!serve?V(-.483,clamp(a.hitHeight,.69,1.47),-.34):V(-.677,y+.14,.134),reach);
-        wrist.y+=jump*.751;
+        const aim = V(.51, .75, -.31).lerp(serve ? V(.34, .46, .78) : V(.68 * hit, .52, .59), wind);
+        aim.lerp(V(-hit * .613, .67, .084), follow);
+        aim.lerp(serve ? V(.39, .8, -.25) : V(hit * .87, .048, -.14), reach || drive);
+        this.racket.quaternion.setFromUnitVectors(up, aim.normalize());
+        this.racket.rotateY(.19 * (wind - follow));
+      } else {
+        wrist.lerp(serve ? V(.038, 1.57, -.458) : V(-.45 * hit, y + .317, -.339), wind);
+        wrist.lerp(V(-.279, y + .22, .19), follow);
+        wrist.lerp(hit < 0 && !serve ? V(-.483, clamp(a.hitHeight, .69, 1.47), -.34) : V(-.677, y + .14, .134), reach);
+        wrist.y += jump * .751;
       }
       handMesh.position.copy(wrist);
-      const elbow=joint(sh,wrist,V(.46*s,-1,.68),.307);
-      between(sleeve,sh,elbow);between(arm,elbow,wrist);
+      const elbow = joint(sh, wrist, V(.46 * s, -1, .68), .307);
+      between(sleeve, sh, elbow);
+      between(arm, elbow, wrist);
     }
   }
 }

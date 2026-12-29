@@ -1,134 +1,238 @@
-import {clamp} from './match.mjs';
+/* 已转译至 ES2017 兼容旧平板浏览器；改代码时勿用 ?. ?? ??= ||= .at() 等新语法/API，或改后重新转译 */
+import { clamp } from './match.mjs';
 // Landmarks are anatomical. Mirror horizontal coordinates once at this boundary.
-const visible=p=>p&&Number.isFinite(p.x+p.y)&&(p.visibility??1)>.44&&p.x>0&&p.x<1&&p.y>0&&p.y<1;
+const visible = p => {
+  var _p$visibility;
+  return p && Number.isFinite(p.x + p.y) && ((_p$visibility = p.visibility) !== null && _p$visibility !== void 0 ? _p$visibility : 1) > .44 && p.x > 0 && p.x < 1 && p.y > 0 && p.y < 1;
+};
 
 // Require a continuous dwell. A stationary wrist only activates each control once.
-export class HandPointer{
-  constructor(){this.reset()}
-  reset(ms=-1000){
-    this.point=null;this.target=null;this.committed=null;
-    this.ready=ms+450;this.time=-Infinity;this.since=0;
+export class HandPointer {
+  constructor() {
+    this.reset();
   }
-  move(arm,ms){
-    const dx=clamp(.5+arm.x/arm.width*.69,.024,.976);
-    const dy=clamp(.50-arm.y/arm.width*.63,.024,.976);
-    if(ms-this.time>260||!this.point){
-      this.point={x:dx,y:dy};this.target=null;this.since=ms;
-    }else{
-      const p=this.point;
-      const speed=Math.hypot(dx-p.x,dy-p.y);
-      const alpha=1-Math.exp(-(ms-this.time)/(speed>.08?42:98));
-      p.x+=(dx-p.x)*alpha;p.y+=(dy-p.y)*alpha;
+  reset(ms = -1000) {
+    this.point = null;
+    this.target = null;
+    this.committed = null;
+    this.ready = ms + 450;
+    this.time = -Infinity;
+    this.since = 0;
+  }
+  move(arm, ms) {
+    const dx = clamp(.5 + arm.x / arm.width * .69, .024, .976);
+    const dy = clamp(.50 - arm.y / arm.width * .63, .024, .976);
+    if (ms - this.time > 260 || !this.point) {
+      this.point = {
+        x: dx,
+        y: dy
+      };
+      this.target = null;
+      this.since = ms;
+    } else {
+      const p = this.point;
+      const speed = Math.hypot(dx - p.x, dy - p.y);
+      const alpha = 1 - Math.exp(-(ms - this.time) / (speed > .08 ? 42 : 98));
+      p.x += (dx - p.x) * alpha;
+      p.y += (dy - p.y) * alpha;
     }
-    this.time=ms;return this.point;
+    this.time = ms;
+    return this.point;
   }
-  dwell(button,ms){
-    if(this.target!==button){this.target=button;this.since=ms}
-    if(this.committed!==button)this.committed=null;
-    if(!button||this.committed||ms<this.ready)return 0;
-    const progress=clamp((ms-Math.max(this.since,this.ready))/1050,0,1);
-    if(progress===1)this.committed=button;
+  dwell(button, ms) {
+    if (this.target !== button) {
+      this.target = button;
+      this.since = ms;
+    }
+    if (this.committed !== button) this.committed = null;
+    if (!button || this.committed || ms < this.ready) return 0;
+    const progress = clamp((ms - Math.max(this.since, this.ready)) / 1050, 0, 1);
+    if (progress === 1) this.committed = button;
     return progress;
   }
 }
-export function measure(lm,hand=1,aspect=4/3){
-  if(!lm||!visible(lm[11])||!visible(lm[12]))return null;
-  const h=hand===1?16:15,w=lm[h],e=lm[h-2],a=lm[11],b=lm[12];
-  if(!visible(w))return null;
-  const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2;
-  const width=Math.hypot(b.x-a.x,(b.y-a.y)/aspect);
-  if(width<.048||width>.7)return null;
-  return {width,cx,cy,x:cx-w.x,y:(cy-w.y)/aspect,z:((a.z||0)+(b.z||0))/2-(w.z||0),
-    elbow:visible(e)?cx-e.x:0,px:1-w.x,py:w.y,raise:(cy-w.y)/aspect/width};
+export function measure(lm, hand = 1, aspect = 4 / 3) {
+  if (!lm || !visible(lm[11]) || !visible(lm[12])) return null;
+  const h = hand === 1 ? 16 : 15,
+    w = lm[h],
+    e = lm[h - 2],
+    a = lm[11],
+    b = lm[12];
+  if (!visible(w)) return null;
+  const cx = (a.x + b.x) / 2,
+    cy = (a.y + b.y) / 2;
+  const width = Math.hypot(b.x - a.x, (b.y - a.y) / aspect);
+  if (width < .048 || width > .7) return null;
+  return {
+    width,
+    cx,
+    cy,
+    x: cx - w.x,
+    y: (cy - w.y) / aspect,
+    z: ((a.z || 0) + (b.z || 0)) / 2 - (w.z || 0),
+    elbow: visible(e) ? cx - e.x : 0,
+    px: 1 - w.x,
+    py: w.y,
+    raise: (cy - w.y) / aspect / width
+  };
 }
-export class SwingReader{
-  constructor(){this.scale=0;this.gain=1;this.reset()}
-  reset(){this.queue=[];this.idle=true;this.last=-1e5;this.previous=null;this.slowAt=0}
-  read(m,ms,compact=false){
-    if(!m){this.queue=[];this.previous=null;return}
-    if(!this.previous||ms-this.previous.t>340){
-      this.queue=[];this.previous=null;this.scale=m.width;
+export class SwingReader {
+  constructor() {
+    this.scale = 0;
+    this.gain = 1;
+    this.reset();
+  }
+  reset() {
+    this.queue = [];
+    this.idle = true;
+    this.last = -1e5;
+    this.previous = null;
+    this.slowAt = 0;
+  }
+  read(m, ms, compact = false) {
+    if (!m) {
+      this.queue = [];
+      this.previous = null;
+      return;
     }
-    this.scale=.95*this.scale+.05*clamp(m.width,this.scale*.73,this.scale*1.22);
-    const s=this.scale;
-    const prev=this.previous;
-    const p={t:ms,x:m.x/s,y:m.y/s,z:m.z/s,e:m.elbow/s};
-    if(prev){
-      if(ms<=prev.t)return;
-      const fac=clamp((ms-prev.t)/54,.45,.93);
-      for(const k of ['x','y','z','e'])p[k]=prev[k]+fac*(p[k]-prev[k]);
+    if (!this.previous || ms - this.previous.t > 340) {
+      this.queue = [];
+      this.previous = null;
+      this.scale = m.width;
     }
-    this.previous=p;
+    this.scale = .95 * this.scale + .05 * clamp(m.width, this.scale * .73, this.scale * 1.22);
+    const s = this.scale;
+    const prev = this.previous;
+    const p = {
+      t: ms,
+      x: m.x / s,
+      y: m.y / s,
+      z: m.z / s,
+      e: m.elbow / s
+    };
+    if (prev) {
+      if (ms <= prev.t) return;
+      const fac = clamp((ms - prev.t) / 54, .45, .93);
+      for (const k of ['x', 'y', 'z', 'e']) p[k] = prev[k] + fac * (p[k] - prev[k]);
+    }
+    this.previous = p;
     this.queue.push(p);
     // Keep the immediately preceding sample even at 3–5 Hz. Longer gaps
     // are treated as a fresh pose, never as a stroke across an occlusion.
-    while(this.queue.length>2&&ms-this.queue[0].t>205)this.queue.shift();
-    if(!prev)return;
-    const speed=Math.hypot(p.x-prev.x,p.y-prev.y)*1000/Math.max(ms-prev.t,20);
-    if(!this.idle){
-      if(speed>1.85)this.slowAt=ms;
-      if(ms-this.last>450&&ms-this.slowAt>85){this.idle=true;this.queue=[p]}
+    while (this.queue.length > 2 && ms - this.queue[0].t > 205) this.queue.shift();
+    if (!prev) return;
+    const speed = Math.hypot(p.x - prev.x, p.y - prev.y) * 1000 / Math.max(ms - prev.t, 20);
+    if (!this.idle) {
+      if (speed > 1.85) this.slowAt = ms;
+      if (ms - this.last > 450 && ms - this.slowAt > 85) {
+        this.idle = true;
+        this.queue = [p];
+      }
       return;
     }
-    const start=this.queue[0],dt=(ms-start.t)/1000;
-    if(dt<.055||p.y< -1.42||p.y>1.75)return;
-    const dx=p.x-start.x,dy=p.y-start.y,dz=p.z-start.z,de=p.e-start.e;
-    const threshold=(compact?.3:.46)/this.gain;
-    const lateral=Math.abs(dx)>threshold&&Math.abs(dx)/dt>(compact?1.84:2.42);
-    const forward=dz>.34&&dy>threshold*.58&&dy/dt>1.36;
-    const high=dy>threshold*1.25&&dy/dt>2.75;
-    if(!(lateral||forward||high)||Math.abs(dx)>(dt>.14&&Math.abs(de)>.24?3.65:2.65)||Math.abs(dy)>2.55)return;
-    if(Math.abs(de)<.025&&Math.abs(dx)<threshold*1.42&&!forward&&!high)return;
-    this.idle=false;this.last=this.slowAt=ms;
-    const dir=Math.abs(dx)>Math.max(.27,Math.abs(dy)*.59)?Math.sign(dx):0;
-    const speedArm=Math.hypot(dx,dy,dz*.35)/dt;
-    return {dir,power:clamp(.16+(speedArm-1.8)*.097,.16,1),range:Math.hypot(dx,dy),
-      side:Math.abs(start.x)>.31?Math.sign(start.x):-dir,lift:dy>Math.abs(dx)*1.18&&dy>.48};
+    const start = this.queue[0],
+      dt = (ms - start.t) / 1000;
+    if (dt < .055 || p.y < -1.42 || p.y > 1.75) return;
+    const dx = p.x - start.x,
+      dy = p.y - start.y,
+      dz = p.z - start.z,
+      de = p.e - start.e;
+    const threshold = (compact ? .3 : .46) / this.gain;
+    const lateral = Math.abs(dx) > threshold && Math.abs(dx) / dt > (compact ? 1.84 : 2.42);
+    const forward = dz > .34 && dy > threshold * .58 && dy / dt > 1.36;
+    const high = dy > threshold * 1.25 && dy / dt > 2.75;
+    if (!(lateral || forward || high) || Math.abs(dx) > (dt > .14 && Math.abs(de) > .24 ? 3.65 : 2.65) || Math.abs(dy) > 2.55) return;
+    if (Math.abs(de) < .025 && Math.abs(dx) < threshold * 1.42 && !forward && !high) return;
+    this.idle = false;
+    this.last = this.slowAt = ms;
+    const dir = Math.abs(dx) > Math.max(.27, Math.abs(dy) * .59) ? Math.sign(dx) : 0;
+    const speedArm = Math.hypot(dx, dy, dz * .35) / dt;
+    return {
+      dir,
+      power: clamp(.16 + (speedArm - 1.8) * .097, .16, 1),
+      range: Math.hypot(dx, dy),
+      side: Math.abs(start.x) > .31 ? Math.sign(start.x) : -dir,
+      lift: dy > Math.abs(dx) * 1.18 && dy > .48
+    };
   }
 }
 
 // A low-resolution, mirrored fallback. The two byte buffers are overwritten
 // on every sample and are released when the user leaves the game.
-export class FrameMotion{
-  constructor(w=96,h=72){
-    this.w=w;this.h=h;this.prev=new Uint8Array(w*h);this.curr=new Uint8Array(w*h);
-    this.time=-Infinity;this.last=-Infinity;this.first=null;this.activity=0;
+export class FrameMotion {
+  constructor(w = 96, h = 72) {
+    this.w = w;
+    this.h = h;
+    this.prev = new Uint8Array(w * h);
+    this.curr = new Uint8Array(w * h);
+    this.time = -Infinity;
+    this.last = -Infinity;
+    this.first = null;
+    this.activity = 0;
   }
-  read(pixels,now,compact=false){
-    const {prev,curr,w,h}=this;
-    let count=0,sx=0,sy=0,offset=0;
-    for(let i=0;i<curr.length;i++){
-      const j=i*4;
-      curr[i]=(pixels[j]+pixels[j+1]*2+pixels[j+2])>>2;
-      offset+=curr[i]-prev[i];
+  read(pixels, now, compact = false) {
+    const {
+      prev,
+      curr,
+      w,
+      h
+    } = this;
+    let count = 0,
+      sx = 0,
+      sy = 0,
+      offset = 0;
+    for (let i = 0; i < curr.length; i++) {
+      const j = i * 4;
+      curr[i] = pixels[j] + pixels[j + 1] * 2 + pixels[j + 2] >> 2;
+      offset += curr[i] - prev[i];
     }
-    offset/=curr.length;
-    for(let y=3;y<h*.89;y++)for(let x=3;x<w-3;x++){
-      const i=y*w+x;
-      const delta=curr[i]-prev[i];
-      if(Math.abs(delta-offset)<23||Math.abs(delta)<Math.abs(offset)*.5)continue;
-      count++;sx+=x;sy+=y;
+    offset /= curr.length;
+    for (let y = 3; y < h * .89; y++) for (let x = 3; x < w - 3; x++) {
+      const i = y * w + x;
+      const delta = curr[i] - prev[i];
+      if (Math.abs(delta - offset) < 23 || Math.abs(delta) < Math.abs(offset) * .5) continue;
+      count++;
+      sx += x;
+      sy += y;
     }
-    this.curr=prev;this.prev=curr;
-    const gap=now-this.time;this.time=now;
-    const area=count/(w*h);
-    this.activity=Math.min(1,area/.055);
-    if(gap>380||area>.39){this.first=null;this.activity=0;return}
-    if(area<(compact?.003:.006)){
-      if(this.first&&now-this.first.t>130)this.first=null;
+    this.curr = prev;
+    this.prev = curr;
+    const gap = now - this.time;
+    this.time = now;
+    const area = count / (w * h);
+    this.activity = Math.min(1, area / .055);
+    if (gap > 380 || area > .39) {
+      this.first = null;
+      this.activity = 0;
       return;
     }
-    const x=1-sx/(count*w),y=sy/(count*h);
-    if(!this.first||now-this.first.t>290){this.first={x,y,t:now};return}
-    const dx=x-this.first.x,dy=y-this.first.y;
-    if(now-this.first.t<38||now-this.last<550)return;
-    if(Math.hypot(dx,dy)<.034&&area<(compact?.012:.021))return;
-    const rate=Math.hypot(dx,dy)*1000/(now-this.first.t);
-    const origin=this.first.x-.5;
-    this.first=null;this.last=now;
-    return {dir:Math.abs(dx)>Math.max(.026,Math.abs(dy)*.65)?Math.sign(dx):0,
-      side:Math.abs(origin)>.085?Math.sign(origin):-Math.sign(dx),
-      lift:-dy>Math.max(.055,Math.abs(dx)*1.25),
-      power:clamp(.12+rate*.4+Math.min(.16,area*1.7),.16,1)};
+    if (area < (compact ? .003 : .006)) {
+      if (this.first && now - this.first.t > 130) this.first = null;
+      return;
+    }
+    const x = 1 - sx / (count * w),
+      y = sy / (count * h);
+    if (!this.first || now - this.first.t > 290) {
+      this.first = {
+        x,
+        y,
+        t: now
+      };
+      return;
+    }
+    const dx = x - this.first.x,
+      dy = y - this.first.y;
+    if (now - this.first.t < 38 || now - this.last < 550) return;
+    if (Math.hypot(dx, dy) < .034 && area < (compact ? .012 : .021)) return;
+    const rate = Math.hypot(dx, dy) * 1000 / (now - this.first.t);
+    const origin = this.first.x - .5;
+    this.first = null;
+    this.last = now;
+    return {
+      dir: Math.abs(dx) > Math.max(.026, Math.abs(dy) * .65) ? Math.sign(dx) : 0,
+      side: Math.abs(origin) > .085 ? Math.sign(origin) : -Math.sign(dx),
+      lift: -dy > Math.max(.055, Math.abs(dx) * 1.25),
+      power: clamp(.12 + rate * .4 + Math.min(.16, area * 1.7), .16, 1)
+    };
   }
 }
