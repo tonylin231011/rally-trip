@@ -78,6 +78,15 @@ let slowFrames = 0,
   fastFrames = 0,
   swipe = null;
 const camera = new Camera($('camera'), onPose, cameraError);
+window.__rallyAssetError = t => toast(t);
+window.__rallyGraphicsBlank = () => {
+  if (useLite || screen !== 'play') return;
+  useLite = true;
+  const place = arena ? arena.index : court;
+  releaseScene();
+  prepareCourt(place);
+  toast('3D画面未渲染，已切换简易模式');
+};
 camera.onStatus = t => {
   const el = $('calinfo');
   if (el) el.textContent = t;

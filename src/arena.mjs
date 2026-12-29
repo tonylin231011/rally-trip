@@ -264,11 +264,20 @@ export class Arena {
       this.lite = true;
       this.actors = [0, 1].map(i => {
         const img = new Image();
+        img.onerror = () => {
+          img.failed = true;
+          if (window.__rallyAssetError) window.__rallyAssetError('球员图片加载失败（athlete' + i + '.webp），已用简易球员代替。');
+        };
         img.src = media('athlete' + i + '.webp');
         return img;
       });
       this.plate = new Image();
       this.plate.onload = () => this.paintPlate();
+      this.plate.onerror = () => {
+        this.plate.failed = true;
+        if (window.__rallyAssetError) window.__rallyAssetError('球场图片加载失败，已用简易球场代替。');
+        this.paintPlate();
+      };
       this.canvas2d = canvas.getContext('2d');
       this.resize();
       return;
@@ -488,12 +497,81 @@ export class Arena {
     }
   }
   paintPlate() {
-    if (!this.plate.complete || !this.plate.naturalWidth) return;
+    if (!this.plate.complete || !this.plate.naturalWidth) {
+      if (this.canvas2d && this.w) this.paintFallbackCourt();
+      return;
+    }
     const src = this.plate,
       sw = src.naturalWidth * this.cam.aspect / 2.4;
     this.canvas2d.clearRect(0, 0, this.canvas.width, this.canvas.height);
     this.canvas2d.drawImage(src, (src.naturalWidth - sw) / 2, 0, sw, src.naturalHeight, 0, 0, this.canvas.width, this.canvas.height);
     this.sky.style.height = this.project(0, 0, -16)[1] + 1 + 'px';
+  }
+  paintFallbackCourt() {
+    const c = this.canvas2d, W = this.canvas.width, H = this.canvas.height;
+    const horizon = this.project(0, 0, -16)[1] / this.h * H;
+    const g = c.createLinearGradient(0, horizon, 0, H);
+    g.addColorStop(0, '#1d4e89');
+    g.addColorStop(1, '#0d2c5c');
+    c.fillStyle = g;
+    c.fillRect(0, horizon, W, H - horizon);
+    const sx = W / this.w, sy = H / this.h;
+    const line = (x1, z1, x2, z2) => {
+      const a = this.project(x1, 0, z1), b = this.project(x2, 0, z2);
+      c.beginPath();
+      c.moveTo(a[0] * sx, a[1] * sy);
+      c.lineTo(b[0] * sx, b[1] * sy);
+      c.stroke();
+    };
+    c.strokeStyle = 'rgba(255,255,255,.85)';
+    c.lineWidth = Math.max(2, H * .004);
+    line(-5.5, -11, 5.5, -11);
+    line(-5.5, 11, 5.5, 11);
+    line(-5.5, -11, -5.5, 11);
+    line(5.5, -11, 5.5, 11);
+    line(-4.1, -6.4, 4.1, -6.4);
+    line(-4.1, 6.4, 4.1, 6.4);
+    line(0, -6.4, 0, 6.4);
+    line(-6.2, 0, 6.2, 0);
+    this.sky.style.height = this.project(0, 0, -16)[1] + 1 + 'px';
+  }
+  drawSilhouette(c, x, y, unit, sy, side, flip) {
+    const hgt = sy * 1.9, wdt = unit * 1.1;
+    c.save();
+    c.translate(x, y);
+    c.fillStyle = 'rgba(4,22,55,.45)';
+    c.beginPath();
+    c.ellipse(0, 0, unit * .62, sy * .155, 0, 0, tau);
+    c.fill();
+    c.scale(flip, 1);
+    c.fillStyle = side === 1 ? '#ff5d73' : '#39c2ff';
+    c.strokeStyle = side === 1 ? '#ff5d73' : '#39c2ff';
+    c.lineCap = 'round';
+    c.beginPath();
+    c.arc(0, -hgt * .92, hgt * .11, 0, tau);
+    c.fill();
+    c.lineWidth = hgt * .13;
+    c.beginPath();
+    c.moveTo(0, -hgt * .8);
+    c.lineTo(0, -hgt * .42);
+    c.stroke();
+    c.lineWidth = hgt * .09;
+    c.beginPath();
+    c.moveTo(0, -hgt * .42);
+    c.lineTo(-wdt * .34, 0);
+    c.moveTo(0, -hgt * .42);
+    c.lineTo(wdt * .34, 0);
+    c.moveTo(0, -hgt * .72);
+    c.lineTo(-wdt * .42, -hgt * .48);
+    c.moveTo(0, -hgt * .72);
+    c.lineTo(wdt * .5, -hgt * .58);
+    c.stroke();
+    c.lineWidth = Math.max(2, hgt * .025);
+    c.strokeStyle = '#eaffb0';
+    c.beginPath();
+    c.ellipse(wdt * .72, -hgt * .66, wdt * .3, hgt * .17, -.6, 0, tau);
+    c.stroke();
+    c.restore();
   }
   drawActors(m) {
     const c = this.ctx;
@@ -501,7 +579,12 @@ export class Arena {
       const side = a.side,
         img = this.actors[side === 1 ? 0 : 1],
         flip = side === 1 ? m.opt.hand : 1;
-      if (!img.complete || !img.naturalWidth) continue;
+      if (!img.complete || !img.naturalWidth) {
+        const [px, py] = this.project(a.x, 0, a.z),
+          [pxx] = this.project(a.x + 1, 0, a.z);
+        this.drawSilhouette(c, px, py, pxx - px, (py - this.project(a.x, 2, a.z)[1]) / 1.91, side, flip);
+        continue;
+      }
       const [x, y] = this.project(a.x, 0, a.z),
         [xx] = this.project(a.x + 1, 0, a.z);
       const unit = xx - x,
@@ -604,6 +687,22 @@ export class Arena {
       this.feet[1].position.set(m.cpu.x, .008, m.cpu.z);
       this.surround.pulse(this.index, m.phase === 'point' && m.winner === 1 ? Math.max(0, sin(m.t * 5)) : 0);
       this.renderer.render(this.scene, cam);
+      if (!this.blankChecked) {
+        this.blankFrames = (this.blankFrames || 0) + 1;
+        if (this.blankFrames >= 30) {
+          this.blankChecked = true;
+          try {
+            const gl = this.renderer.getContext();
+            const px = new Uint8Array(4);
+            let seen = 0;
+            for (let i = 1; i <= 4; i++) {
+              gl.readPixels(Math.floor(gl.drawingBufferWidth * i / 5), Math.floor(gl.drawingBufferHeight * .25), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+              if (px[3] > 8) seen++;
+            }
+            if (!seen && window.__rallyGraphicsBlank) window.__rallyGraphicsBlank();
+          } catch (_) {}
+        }
+      }
     }
     const scale = h / 780,
       base = this.project(0, 0, -16)[1];
