@@ -159,7 +159,15 @@ export class Match {
   get left() {
     return this.phase === 'toss' ? .99 - this.t : this.incoming ? this.f.contact - this.t : 99;
   }
+  get assisted() {
+    return this.opt.motion && this.opt.simple;
+  }
+  get inputLimit(){
+    if(!this.assisted)return this.window+.055;
+    return this.phase==='toss' ? .79 : .59;
+  }
   get window() {
+    if(this.assisted)return .46;
     return this.opt.motion ? .365 : this.opt.hard ? .16 : .215;
   }
   get grace() {
@@ -236,7 +244,8 @@ export class Match {
     }
     if (this.queued || this.missed || this.lock > 0 || !(this.incoming || this.phase === 'toss' && this.server === 1)) return;
     const left = this.left;
-    if (left > this.window + .19) {
+    if (left > (this.assisted?this.inputLimit:this.window+.19)) {
+      if(this.assisted)return 'early';
       this.lock = .24;
       this.p.hitAge = 0;
       this.p.serve = false;
@@ -255,7 +264,7 @@ export class Match {
       lead
     };
     if (this.incoming) this.prepareStroke(side,lead);
-    this.p.wind = 1;
+    if(this.phase!=='toss')this.p.wind = 1;
     if (left <= 0) this.humanHit();else this.emit('armed');
     return 'armed';
   }
@@ -291,7 +300,7 @@ export class Match {
     // A camera marks the start of the forward swing. The racket reaches
     // the contact zone later. Keyboard presses already describe contact.
     const error = at - (this.opt.motion && gesture.range!=null ? .145 : .065);
-    const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), 0, 1);
+    const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), this.assisted ? .26 : 0, 1);
     const perfect = Math.abs(error) < .058;
     const q = (.12 + .88 * power) * (.67 + .33 * precision);
     this.stats.tries++;
@@ -334,6 +343,9 @@ export class Match {
       if (precision < .09 && error > 0) {
         if (dir) x = Math.sign(dir) * 4.54;else z = -12.38;
       }
+    }
+    if(this.assisted && gesture.singlePair && !serving){
+      z=Math.max(z,-11.48);
     }
     const result = perfect ? 'perfect' : error > .095 ? 'soon' : error < -.075 ? 'late' : 'good';
     if (this.practice) this.attempt = {
@@ -631,7 +643,7 @@ export class Match {
     if (this.opt.motion && this.left < .35 && this.left > -this.grace && !this.missed && !this.queued) dt *= 1 - clamp(((this.opt.lag || 0) - 65) / 260, 0, .48);
     if (this.incoming && !this.missed && this.left < .14 && this.left > -this.grace) dt *= this.opt.hard ? .94 : .84;
     if(this.opt.motion && !this.queued && !this.missed && this.left<.11 && this.left>-this.grace &&
-       (this.incoming || this.phase==='toss' && this.server===1))dt*=.72;
+       (this.incoming || this.phase==='toss' && this.server===1))dt*=this.assisted ? .51 : .72;
     const prev = this.t;
     this.clock += dt;
     this.t += dt;

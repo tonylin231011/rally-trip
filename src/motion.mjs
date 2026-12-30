@@ -231,12 +231,26 @@ export class FrameMotion {
     this.h = h;
     this.prev = new Uint8Array(w * h);
     this.curr = new Uint8Array(w * h);
+    this.changes = new Int8Array(w*h);
+    this.candidate=null;
     this.time = -Infinity;
     this.last = -Infinity;
     this.first = null;
     this.activity = 0;
   }
+  // A quick swing can finish between two camera frames. Hold that
+  // evidence briefly so the full path wins if another sample arrives.
+  takeFallback(now){
+    const c=this.candidate;
+    if(!c || now-c.time<88)return;
+    this.candidate=null;
+    if(now-c.time>360 || now-this.last<420)return;
+    this.first=null;
+    this.last=now;
+    return c.gesture;
+  }
   rearm(){
+    this.candidate=null;
     this.last=-Infinity;
     this.first=null;
     this.pending=null;
@@ -258,27 +272,58 @@ export class FrameMotion {
       offset += curr[i] - prev[i];
     }
     offset /= curr.length;
-    for (let y = 3; y < h * .89; y++) for (let x = 3; x < w - 3; x++) {
-      const i = y * w + x;
-      const delta = curr[i] - prev[i];
-      if (Math.abs(delta - offset) < 23 || Math.abs(delta) < Math.abs(offset) * .5) continue;
-      count++;
-      sx += x;
-      sy += y;
+    // Require local agreement so a smaller distant hand can count without
+    // admitting isolated sensor noise or whole-frame exposure changes.
+    const mask=this.changes;
+    const threshold=Math.max(11,Math.abs(offset)*.55);
+    for(let i=0;i<curr.length;i++){
+      const d=curr[i]-prev[i], residual=d-offset;
+      mask[i]=Math.abs(d)<threshold?0:residual>threshold?1:residual<-threshold?-1:0;
+    }
+    let plus=0,px=0,py=0,energy=0,solid=0;
+    for(let y=2;y<h*.94;y++)for(let x=2;x<w-2;x++){
+      const i=y*w+x,s=mask[i];
+      if(!s)continue;
+      const neighbors=(mask[i-1]===s)+(mask[i+1]===s)+(mask[i-w]===s)+(mask[i+w]===s);
+      if(neighbors<2)continue;
+      const similar=neighbors+(mask[i-w-1]===s)+(mask[i-w+1]===s)+
+        (mask[i+w-1]===s)+(mask[i+w+1]===s);
+      if(similar<5)continue;
+      if(similar===8)solid++;
+      if(s>0){plus++;px+=x;py+=y}
+      count++;sx+=x;sy+=y;
+      energy+=Math.abs(curr[i]-prev[i]-offset);
     }
     this.curr = prev;
     this.prev = curr;
     const gap = now - this.time;
     this.time = now;
+    // Scattered low-light noise has no solid interior. Strong, narrow
+    // contours (e.g. a wrist moving a couple of pixels) can still qualify.
+    if(solid<2 && energy<count*28)count=0;
     const area = count / (w * h);
     this.activity = Math.min(1, area / .055);
-    if (gap > 380 || area > .39) {
+    if (gap > 460 || area > .39) {
+      this.candidate=null;
       this.pending=null;
       this.first = null;
       this.activity = 0;
       return;
     }
-    if (area < (compact ? .003 : .006)) {
+    const minus=count-plus;
+    if(plus>=7 && minus>=7 && Math.min(plus,minus)>=count*.14 &&
+       area<.24 && now-this.last>=420 && energy/count>=13){
+      const dx=((sx-px)/minus-px/plus)/w;
+      const dy=((sy-py)/minus-py/plus)/h;
+      const range=Math.hypot(dx,dy);
+      if(range>.054 && range<.83 && (!this.candidate || now-this.candidate.time>360)){
+        // Bright and dark patches exchange signs on different backgrounds.
+        // A single pair gives reliable travel, not a reliable handedness.
+        this.candidate={time:now,gesture:{dir:0,side:0,range,
+          power:clamp(.34+range*.9+Math.min(.20,area*5),.38,.89),singlePair:true}};
+      }
+    }
+    if (count < (compact ? 10 : 14)) {
       if (this.first && now - this.first.t > 130) this.first = null;
       return;
     }
@@ -286,7 +331,7 @@ export class FrameMotion {
       y = sy / (count * h);
     const point={x,y:-y,t:now};
     refine(this,point,now);
-    if (!this.first || now - this.first.t > 290) {
+    if (!this.first || now - this.first.t > 450) {
       this.path=[point];
       this.first = {
         x,
@@ -303,6 +348,7 @@ export class FrameMotion {
     const origin = this.first.x - .5;
     this.first = null;
     this.last = now;
+    this.candidate=null;
     return track(this,{
       side: Math.abs(origin) > .085 ? Math.sign(origin) : -Math.sign(dx)
     },this.path.slice(),.055,now,true);

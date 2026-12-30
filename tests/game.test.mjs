@@ -384,3 +384,61 @@ test('a camera swing can switch sides early and plant at the backhand contact',(
   assert.ok(Math.abs(m.f.from.x-m.p.x+1.15)<.1);
   assert.equal(m.stats.hits,1);
 });
+
+function simpleFrame(x,size,contrast,light=73){
+  const a=new Uint8Array(96*72*4).fill(light);
+  for(let j=27;j<27+size;j++)a.fill(light+contrast,4*(j*96+x),4*(j*96+x+size));
+  return a;
+}
+test('small, low contrast, fast and sparse motion on a tablet',()=>{
+  for(const [size,contrast,points,gap] of [[4,75,[20,29,40],60],[7,17,[20,28,39],60],
+    [9,85,[20,51,51],145],[8,72,[20,30,39],320],[8,72,[20,30,39],65]]){
+    const reader=new FrameMotion(),hits=[];
+    points.forEach((x,i)=>{
+      const g=reader.read(simpleFrame(x,size,contrast),i*gap);
+      if(g)hits.push(g);
+    });
+    const fallback=reader.takeFallback(2*gap+98);
+    if(fallback)hits.push(fallback);
+    assert.equal(hits.length,1);
+    assert.equal(hits[0].dir,points[1]===points[2]?0:-1);
+    assert.equal(reader.takeFallback(2*gap+150),undefined);
+  }
+});
+test('no assisted strokes on still frames, global brightness or stale pairs',()=>{
+  const flow=new FrameMotion();
+  for(let i=0;i<32;i++){
+    assert.equal(flow.read(simpleFrame(30,8,35,i%2?33:123),i*100),undefined);
+    assert.equal(flow.takeFallback(i*100),undefined);
+  }
+  flow.read(simpleFrame(30,8,35,33),3200);
+  flow.read(simpleFrame(51,8,35,33),3300);
+  flow.rearm();
+  assert.equal(flow.takeFallback(3500),undefined);
+});
+test('simple camera toss accepts early or delayed signals but never serves by itself',()=>{
+  for(const t of [.25,.56,.85,1.08]){
+    const m=new Match({motion:true,simple:true},()=>{},seeded(7));
+    m.toss();
+    while(m.t<t)m.update(.002);
+    assert.equal(m.swing(0,.65,{range:.2}),'armed');
+    m.update(.89);
+    assert.equal(m.stats.hits,1);
+    assert.ok(m.f.clearance>0&&legal(m.f.x,m.f.z,m.boxSide));
+  }
+  const still=new Match({motion:true,simple:true});
+  still.toss();still.update(2.1);
+  assert.equal(still.stats.hits,0);
+});
+
+test('no shots from scattered low-light sensor noise',()=>{
+  for(const noise of [6,8,10,12,15]){
+    const flow=new FrameMotion(),r=seeded(48);
+    for(let i=0;i<100;i++){
+      const a=new Uint8Array(96*72*4);
+      for(let j=0;j<a.length;j+=4)a.fill(85+noise*(2*r()-1),j,j+4);
+      assert.equal(flow.read(a,i*70),undefined);
+      assert.equal(flow.takeFallback(i*70),undefined);
+    }
+  }
+});

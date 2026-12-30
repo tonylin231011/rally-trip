@@ -470,14 +470,16 @@ function onPose({
 }
 // Preparation and recovery are not attempts. Do not let either consume
 // the sensor's cooldown for the next playable ball.
+let sensedUntil=0;
 function acceptSwing(swing,reader){
   if(!swing || !match || match.queued || !$('rotate').hidden)return;
-  if(wait>0 || match.missed || match.left>match.window+.055 ||
+  if(wait>0 || match.missed || match.left>match.inputLimit ||
     !(match.incoming || match.phase==='toss' && match.server===1)){
     reader.rearm();
     return;
   }
-  match.swing(swing.dir,swing.power,swing);
+  const accepted=match.swing(swing.dir,swing.power,swing);
+  if(camera.simple && accepted==='armed')sensedUntil=performance.now()+500;
 }
 function clearPointer() {
   gestureButton === null || gestureButton === void 0 || gestureButton.classList.remove('aimed');
@@ -591,6 +593,7 @@ function launch(next = false) {
     to: mode === 'tour' ? 2 : 5,
     hand: opts.hand,
     slow: opts.slow,
+    simple: control === 'motion' && camera.simple,
     motion: control === 'motion'
   }, event);
   wait = control === 'motion' ? 3 : 1.65;
@@ -618,6 +621,8 @@ function resume(replay = false) {
     return;
   }
   hide();
+  match.opt.simple=control==='motion' && camera.simple;
+  if(camera.simple && camera.flow)camera.flow.rearm();
   if (replay) match.replay();
   if (match.phase === 'end') return;
   wait = ['point','fault'].includes(match.phase)?0:3;
@@ -696,7 +701,7 @@ function event(k, v) {
     setHTML('grade', '<strong>' + (detail || msg) + '</strong><small>' + line + '</small>' + meter);
     gradeUntil = match.clock + .89;
   }
-  if (k === 'fault') setHTML('callout', v.reason + '<small>' + (v.letBall ? '本次发球重来' : '还有一次发球机会') + '</small>');
+  if (k === 'fault') setHTML('callout', (match.assisted && v.reason==='错过抛球'?'未接到挥拍 · 下次可点球场':v.reason) + '<small>' + (v.letBall ? '本次发球重来' : '还有一次发球机会') + '</small>');
   if (k === 'point') {
     const win = v.winner === 1,
       tag = match.warp ? win ? '挑战完成' : '连击中断' : match.practice ? v.reason : win ? '我方得分' : '对手得分';
@@ -842,7 +847,7 @@ function hud() {
     const weak = performance.now() - lastPose > 430;
     $('live').classList.toggle('flow', !!camera.simple);
     $('live').classList.toggle('warn', weak);
-    setText('live', weak ? '请保持入镜' : camera.simple ? '●  动作感应' : handPauseAt ? '保持举手暂停' : '●  体感在线');
+    setText('live', weak ? '请保持入镜' : camera.simple ? (performance.now()<sensedUntil?'● 动作感应 · 已识别':'●  动作感应') : handPauseAt ? '保持举手暂停' : '●  体感在线');
   }
   if (m.warp) {
     const s = m.stats;
@@ -862,7 +867,7 @@ function hud() {
     hot = false;
   const myToss = m.phase === 'toss' && m.server === 1;
   if (wait > 0 && !['point','fault'].includes(m.phase)) {
-    setHTML('callout', '<strong>' + Math.ceil(wait) + '</strong><small>' + (handFree ? camera.simple ? '绿圈亮时，在胸前横向挥手' : '空手挥拍　·　自动跑位' : touch ? '点击左、中、右区域击球' : '←　空格　→　控制线路') + '</small>');
+    setHTML('callout', '<strong>' + Math.ceil(wait) + '</strong><small>' + (handFree ? camera.simple ? '绿圈亮时挥拍，或轻触球场' : '空手挥拍　·　自动跑位' : touch ? '点击左、中、右区域击球' : '←　空格　→　控制线路') + '</small>');
   } else if (m.phase==='point'||m.phase==='fault'){
     const remaining=Math.max(1,Math.ceil((m.practice?1.12:1.72)-m.t));
     tip=(m.phase==='fault'?'重新发球':'自动继续')+' · '+remaining+' 秒'+(touch?'　轻触跳过':'');
@@ -871,11 +876,13 @@ function hud() {
     if(touch&&m.t>1.2)setHTML('callout','<strong>轮到你发球</strong><small>轻触球场任意位置抛球</small>');
   } else if ((m.incoming || myToss) && !m.missed) {
     var _m$f, _m$f2;
-    if (m.queued) tip = myToss?'向上击球':m.p.sideHit===m.opt.hand?'正手 · 迎球':'反手 · 迎球';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
+    if (m.queued) tip = myToss?'已接收 · 发球':m.p.sideHit===m.opt.hand?'正手 · 迎球':'反手 · 迎球';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
       hot = true;
       tip = handFree ? '挥拍！' : touch ? '击球！' : '击球！　←　空格　→';
     } else if (myToss) tip = m.t<.36?(m.opt.hand===1?'左手抛球':'右手抛球'):(m.opt.hand===1?'右手准备扣击':'左手准备扣击');else if (m.left < .89 && opts.guide) tip = (_m$f = m.f) !== null && _m$f !== void 0 && _m$f.volley ? m.intercept.y > 1.68 ? '高球 · 准备扣杀' : '网前 · 准备截击' : (_m$f2 = m.f) !== null && _m$f2 !== void 0 && _m$f2.drop ? '短球 · 向前追' : m.p.sideHit===m.opt.hand?'正手准备':'反手准备';
   }
+  if(handFree && camera.simple && m.missed && (myToss||m.incoming))
+    tip='未接到挥拍 · 下一球也可轻触';
   setText('instruction', tip);
   $('instruction').classList.toggle('hot', hot);
   $('meter').hidden = !(opts.guide && wait <= 0 && (m.incoming || myToss) && !m.missed && !m.queued && m.left < .93);
@@ -962,6 +969,10 @@ function updateFrame(now) {
     }
     if (wait > 0) wait -= dt;else {
       if (control === 'motion' && match.ready && match.t > .84) match.toss();
+      if(control==='motion' && camera.simple && camera.flow){
+        const fallback=camera.flow.takeFallback(performance.now());
+        if(fallback)acceptSwing(fallback,camera.flow);
+      }
       match.opt.lag = control === 'motion' ? camera.latency : 0;
       match.update(dt);
       if (match.phase === 'flight' || match.phase === 'toss') replay.sample(match);
