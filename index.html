@@ -7,12 +7,12 @@
 <title>挥拍去旅行 · RALLY TRIP</title>
 <link rel="icon" href="assets/logo.svg">
 <link rel="stylesheet" href="style.css">
-<link rel="preload" href="assets/hero0.png" as="image">
+
 </head>
 <body>
 <main id="game">
  <section id="home">
-  <div id="covers"><img src="assets/hero0.png" class="selected" alt=""><img src="assets/hero1.png" alt=""><img src="assets/hero2.png" alt=""></div>
+  <div id="covers"><img data-cover="0" class="selected" alt=""><img data-cover="1" alt=""><img data-cover="2" alt=""></div>
   <div class="shade"></div>
   <header>
    <div class="brand"><img src="assets/logo.svg" alt=""><strong>RALLY<span>TRIP</span></strong><i></i><b>挥拍去旅行</b></div>
@@ -147,5 +147,16 @@
   });
 })();
 </script>
-<script src="src/bundle.js?v=5" onerror="window.__rallyBootFail&&window.__rallyBootFail()"></script>
+<script>
+(function(){
+ var q=location.search, touch=/[?&]tablet=1/.test(q)||(!/[?&]desktop=1/.test(q)&&
+   (navigator.maxTouchPoints>1||/iPad|iPhone|Android|Mobile/i.test(navigator.userAgent)||matchMedia('(pointer:coarse)').matches));
+ var covers=document.querySelectorAll('[data-cover]');
+ for(var i=0;i<covers.length;i++)covers[i].src=touch?'assets/mobile/hero'+i+'.jpg':'assets/hero'+i+'.png';
+ var script=document.createElement('script');
+ script.src='src/'+(touch?'tablet':'bundle')+'.js?v=121';
+ script.onerror=window.__rallyBootFail;
+ document.body.appendChild(script);
+})();
+</script>
 </body></html>

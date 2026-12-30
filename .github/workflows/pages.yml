@@ -26,6 +26,7 @@ jobs:
         run: |
           mkdir _site
           cp index.html style.css _site/
+          node tablet.cjs _site/tablet.html
           cp -r assets src vendor _site/
           touch _site/.nojekyll
       - uses: actions/configure-pages@v5
@@ -40,6 +41,8 @@ jobs:
           base='https://tonylin231011.github.io/rally-trip'
           curl -fsSL --retry 8 --retry-all-errors --retry-delay 5 "$base/" -o /tmp/rally-home.html
           grep -q 'RALLY TRIP' /tmp/rally-home.html
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 4 "$base/tablet.html?rev=$GITHUB_SHA" -o /tmp/rally-tablet.html
+          cmp _site/tablet.html /tmp/rally-tablet.html
           curl -fsSL "$base/src/main.mjs" -o /tmp/rally-main.mjs
           curl -fsSL "$base/assets/hero0.png" -o /tmp/rally-hero.png
           cmp assets/hero0.png /tmp/rally-hero.png
@@ -47,4 +50,3 @@ jobs:
           cmp vendor/pose.task /tmp/rally-pose.task
           curl -fsSL "$base/vendor/wasm/vision_wasm_internal.wasm" -o /tmp/rally-vision.wasm
           cmp vendor/wasm/vision_wasm_internal.wasm /tmp/rally-vision.wasm
-

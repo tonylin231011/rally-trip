@@ -1,6 +1,6 @@
 {
   "name": "rally-trip",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "挥拍去旅行 · 本机摄像头体感网球",
   "scripts": {
@@ -9,7 +9,7 @@
     "test": "node --test tests/game.test.mjs",
     "test:browser": "node tests/devices.e2e.cjs && node tests/devices.e2e.cjs --webgl && node tests/simple.e2e.cjs && node tests/simple.e2e.cjs --direct && node tests/hands.e2e.cjs && node tests/motion.e2e.cjs && node tests/motion.e2e.cjs --left && node tests/play.e2e.cjs && node tests/warp.e2e.cjs && node tests/serve.e2e.cjs",
     "test:perf": "node tests/perf.cjs",
-    "bundle": "esbuild src/main.mjs --bundle --format=iife --target=es2017 --minify --outfile=src/bundle.js --banner:js=\"/* rally-trip bundle: built from src/*.mjs + vendor/three by esbuild (npm run bundle). Do not edit; edit sources and rebuild. */\""
+    "bundle": "node bundle.cjs && node tablet.cjs tablet.html"
   },
   "engines": {
     "node": ">=18"

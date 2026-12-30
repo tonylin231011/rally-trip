@@ -7,7 +7,7 @@ export async function postcard(rows,mode){
     c.fillStyle=color;c.font=(italic?'italic ':'')+weight+' '+size+'px "Segoe UI","Microsoft YaHei",sans-serif';c.fillText(s,x,y);
   };
   const best=[...rows].sort((a,b)=>b.stats.best-a.stats.best)[0];
-  const i=best.court,t=courts[i],hero=document.querySelectorAll('#covers img')[i];await hero.decode();
+  const i=best.court,t=courts[i],hero=document.querySelectorAll('#covers img')[i];if(hero.decode)await hero.decode();
   c.fillStyle='#091833';c.fillRect(0,0,1600,1000);
   c.drawImage(hero,0,0,1600,900);
   let g=c.createLinearGradient(0,0,1100,0);g.addColorStop(0,'#04132dee');g.addColorStop(1,'#03153900');c.fillStyle=g;c.fillRect(0,0,1600,900);

@@ -40,7 +40,7 @@ let useLite = false,
 function ensureGPU() {
   if (!gpuChecked) {
     gpuChecked = true;
-    useLite = softwareGPU();
+    useLite = globalThis.RALLY_TOUCH || softwareGPU();
   }
   return useLite;
 }
@@ -714,7 +714,7 @@ function practiceChart() {
   return '<ol class="drills" aria-label="前四球自由回球，后六球目标区结果">' + cells + '</ol><p class="tip">' + practiceFeedback(match.drills, control === 'motion') + '</p>';
 }
 function showResult() {
-  const r = rows.at(-1),
+  const r = rows[rows.length-1],
     s = r.stats;
   const tour = mode === 'tour',
     again = tour && rows.length < 3;
@@ -1115,12 +1115,12 @@ $('stage').addEventListener('pointerup', e => {
 });
 $('stage').addEventListener('pointercancel', () => swipe = null);
 if (!window.PointerEvent) {
-  const asPointer = (t, target) => ({ isPrimary: true, clientX: t.clientX, clientY: t.clientY, target });
+  const asPointer = t => ({ isPrimary: true, clientX: t.clientX, clientY: t.clientY });
   $('stage').addEventListener('touchstart', e => {
-    if (e.changedTouches[0]) $('stage').dispatchEvent(Object.assign(new Event('pointerdown'), asPointer(e.changedTouches[0], e.target)));
+    if (e.changedTouches[0]) e.target.dispatchEvent(Object.assign(new Event('pointerdown',{bubbles:true}), asPointer(e.changedTouches[0])));
   }, { passive: true });
   $('stage').addEventListener('touchend', e => {
-    if (e.changedTouches[0]) $('stage').dispatchEvent(Object.assign(new Event('pointerup'), asPointer(e.changedTouches[0], e.target)));
+    if (e.changedTouches[0]) e.target.dispatchEvent(Object.assign(new Event('pointerup',{bubbles:true}), asPointer(e.changedTouches[0])));
   }, { passive: true });
   $('stage').addEventListener('touchcancel', () => swipe = null);
 }

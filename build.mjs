@@ -20,6 +20,7 @@ const code=modules.map(file=>{
   return 'modules['+json(file)+']=URL.createObjectURL(new Blob(['+src+'],{type:"text/javascript"}));';
 }).join('\n');
 const media=fs.readdirSync(path.join(dir,'assets')).map(f=>{
+  if(f==='mobile')return '';
   const type={'.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp'}[path.extname(f)];
   if(!type)throw Error(f);
   return 'rallyFiles['+json(f)+']='+packed('assets/'+f,type)+';';
@@ -55,7 +56,8 @@ const start=`
 })();`;
 const html=str('index.html').replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+str('style.css')+'</style>')
  .replace(/<link rel="preload".*?>/g,'').replace(/(?:href|src)="assets\/(.*?)"/g,'data-file="$1"')
- .replace('<script type="module" src="src/main.mjs"></script>',()=>script(start))
+ .replace(/data-cover="(\d)"/g,'data-file="hero$1.png"')
+ .replace(/<script>\s*\(function\(\)\{\s*var q=location.search[\s\S]*?<\/script>/,()=>script(start))
  .replace('</body>',()=>'<template id="notices">'+['vendor/three-LICENSE.txt','vendor/Apache-2.0.txt'].map(str).join('\n').replace(/</g,'&lt;')+'</template></body>');
 fs.writeFileSync(path.join(dir,'../挥拍去旅行.html'),html);
 console.log('Built',Buffer.byteLength(html),'bytes');

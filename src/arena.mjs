@@ -7,6 +7,9 @@ const V = (...a) => new T.Vector3(...a),
   pi = Math.PI,
   tau = 2 * pi;
 export const media = name => {
+  if (globalThis.rallyFiles && globalThis.rallyFiles[name]) return globalThis.rallyFiles[name];
+  if (globalThis.RALLY_TOUCH && /^(athlete|hero|sky|court)/.test(name))
+    return 'assets/mobile/' + name.replace(/^(hero|sky)(\d)\.png$/, '$1$2.jpg').replace(/^athlete(\d)\.webp$/, 'athlete$1.png');
   var _globalThis$rallyFile;
   return ((_globalThis$rallyFile = globalThis.rallyFiles) === null || _globalThis$rallyFile === void 0 ? void 0 : _globalThis$rallyFile[name]) || 'assets/' + name;
 };
@@ -244,7 +247,7 @@ export class Arena {
     this.fx = fx;
     this.ctx = fx.getContext('2d');
     this.sky = sky;
-    this.cam = new T.PerspectiveCamera(36, 16 / 9, .1, 90);
+    this.cam = globalThis.RALLY_TOUCH ? {position:{z:21.24}} : new T.PerspectiveCamera(36, 16 / 9, .1, 90);
     this.trail = [];
     this.flares = [];
     this.pulses = [];
@@ -260,7 +263,7 @@ export class Arena {
       r: rand() * 3 + 1,
       a: rand() * tau
     }));
-    if (lightweight) {
+    if (globalThis.RALLY_TOUCH || lightweight) {
       this.lite = true;
       this.actors = [0, 1].map(i => {
         const img = new Image();
@@ -282,6 +285,7 @@ export class Arena {
       this.resize();
       return;
     }
+    if (!globalThis.RALLY_TOUCH) {
     const probe = canvas.getContext('webgl2', {
       alpha: true,
       antialias: true,
@@ -361,6 +365,7 @@ export class Arena {
     });
     this.setCourt(0);
     this.resize();
+    }
   }
   setCourt(index) {
     var _this$maps, _this$maps$index;
@@ -372,6 +377,7 @@ export class Arena {
       this.clear();
       return;
     }
+    if (!globalThis.RALLY_TOUCH) {
     (_this$maps$index = (_this$maps = this.maps)[index]) !== null && _this$maps$index !== void 0 ? _this$maps$index : _this$maps[index] = groundMap(index);
     this.floor.material.map = this.maps[index];
     this.floor.material.needsUpdate = true;
@@ -387,6 +393,7 @@ export class Arena {
     this.back.intensity = index === 1 ? 2.35 : 1.18;
     this.hemi.intensity = index === 2 ? 1.85 : 2.06;
     this.clear();
+    }
   }
   clear() {
     this.pulses = [];
@@ -400,7 +407,7 @@ export class Arena {
     this.wipe = null;
   }
   warm() {
-    if (!this.warmed) {
+    if (!globalThis.RALLY_TOUCH && !this.warmed) {
       this.warmed = [];
       for (let i = 0; i < 3; i++) {
         var _this$maps2, _i, _this$maps2$_i;
@@ -408,9 +415,9 @@ export class Arena {
           const img = new Image();
           img.src = media(name);
           this.warmed.push(img);
-          img.decode().catch(() => {});
+          if(img.decode)img.decode().catch(() => {});
         }
-        if (!this.lite) (_this$maps2$_i = (_this$maps2 = this.maps)[_i = i]) !== null && _this$maps2$_i !== void 0 ? _this$maps2$_i : _this$maps2[_i] = groundMap(i);
+        if (!globalThis.RALLY_TOUCH && !this.lite) (_this$maps2$_i = (_this$maps2 = this.maps)[_i = i]) !== null && _this$maps2$_i !== void 0 ? _this$maps2$_i : _this$maps2[_i] = groundMap(i);
       }
     }
   }
@@ -479,10 +486,15 @@ export class Arena {
       this.renderer.setPixelRatio(ratio);
       this.renderer.setSize(this.w, this.h, false);
     }
-    const d = Math.min(window.devicePixelRatio || 1, 2, 2130 / this.w);
+    const d = Math.min(window.devicePixelRatio || 1, 2, (globalThis.RALLY_TOUCH ? 1440 : 2130) / Math.max(this.w,this.h));
     this.fx.width = Math.round(this.w * d);
     this.fx.height = Math.round(this.h * d);
     this.ctx.setTransform(d, 0, 0, d, 0, 0);
+    if(globalThis.RALLY_TOUCH){
+      this.canvas.width=this.fx.width;this.canvas.height=this.fx.height;
+      this.cam.aspect=clamp(this.w/this.h,1.69,2.4);
+      this.paintPlate();return;
+    }
     this.cam.aspect = this.w / this.h;
     this.cam.updateProjectionMatrix();
     if (this.lite) {
@@ -597,8 +609,8 @@ export class Arena {
         const serve = a.overhead || a.serve && (m.phase === 'toss' || hitting);
         tile = 32 + (serve ? 40 : dir < 0 ? 20 : 0) + (hitting ? 7 + Math.min(12, Math.floor(a.hitAge / .043)) : a.drive > .79 ? 7 : Math.max(0, Math.round(7 * a.wind) - 1));
       } else if (Math.hypot(a.dx, a.dz) > .45) tile = 8 + (a.dx * flip > 0 ? 12 : 0) + Math.floor(a.step * 6 / pi) % 12;
-      const ax = tile % 10 * 384,
-        ay = Math.floor(tile / 10) * 320;
+      const tw=img.naturalWidth/10, th=img.naturalHeight/10;
+      const ax = tile % 10 * tw, ay = Math.floor(tile / 10) * th;
       c.save();
       c.translate(x, y);
       c.fillStyle = '#04163760';
@@ -608,16 +620,24 @@ export class Arena {
       c.save();
       c.transform(flip * .67, -.035, .55, -.32, 0, 0);
       c.globalAlpha = .18;
-      c.drawImage(img, ax, ay, 384, 320, -unit * 1.68, -sy * 2.54, unit * 3.36, sy * 2.80);
+      c.drawImage(img, ax, ay, tw, th, -unit * 1.68, -sy * 2.54, unit * 3.36, sy * 2.80);
       c.restore();
       c.scale(flip, 1);
-      c.drawImage(img, ax, ay, 384, 320, -unit * 1.68, -sy * 2.54, unit * 3.36, sy * 2.80);
+      c.drawImage(img, ax, ay, tw, th, -unit * 1.68, -sy * 2.54, unit * 3.36, sy * 2.80);
       c.restore();
     }
   }
   project(x, y, z) {
-    const p = V(x, y, z).project(this.cam);
-    return [(1 + p.x) * this.w * .5, (1 - p.y) * this.h * .5];
+    if(globalThis.RALLY_TOUCH){
+      // Inverse of the fixed court camera used when rendering the plate.
+      const c=cos(.207),s=sin(.207),dy=y-4.41,dz=21.24-z;
+      const k=.5/((dz*c-dy*s)*Math.tan(Math.PI/10));
+      return [this.w*(.5+x*k/this.cam.aspect),this.h*(.5-(dy*c+dz*s)*k)];
+    }
+    if (!globalThis.RALLY_TOUCH) {
+      const p = V(x,y,z).project(this.cam);
+      return [(1+p.x)*this.w*.5,(1-p.y)*this.h*.5];
+    }
   }
   event(k, v, m) {
     if (k === 'setup') {
@@ -668,7 +688,7 @@ export class Arena {
       ctx: c
     } = this;
     c.clearRect(0, 0, w, h);
-    if (this.lite) this.drawActors(m);else {
+    if (globalThis.RALLY_TOUCH || this.lite) this.drawActors(m);else {
       const ratio = w / h;
       const zoom = settings.still ? 0 : this.kick;
       this.kick *= Math.exp(-dt * 14);
