@@ -71,6 +71,10 @@ export class Camera {
     this.surface = canvas.getContext('2d', {
       willReadFrequently: true
     });
+    this.opening=false;
+    if(this.cancelWait)this.cancelWait();
+    this.cancelWait=null;
+    clearTimeout(this.playCheck);
     this.requestedSimple = this.simple = this.active = true;
     this.previousFrame = -1;
     this.latency = 0;
@@ -99,6 +103,7 @@ export class Camera {
   async start(simple = false, basic = false) {
     this.stop();
     this.requestedSimple=simple;
+    this.requestedBasic=basic;
     this.opening=true;
     const id = this.id;
     const status = t => {

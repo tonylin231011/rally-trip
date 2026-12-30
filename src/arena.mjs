@@ -779,7 +779,11 @@ export class Arena {
       this.mark(m.f.x, m.f.z, .28 + .34 * (1 - m.t / m.f.time), .42, '#fbff91', .22);
     }
     if (m.ball && !['point', 'end', 'fault'].includes(m.phase)) this.drawBall(m, dt, settings);
-    if (settings.still) this.cancelTransition();else this.paintTransition(dt);
+    if (settings.still) {
+      this.cancelTransition();
+      this.pulses.length=0;
+      this.flares.length=0;
+    }else this.paintTransition(dt);
     if (!settings.still) {
       this.pulses = this.pulses.filter(p => (p.age += dt) < .36);
       for (const p of this.pulses) {

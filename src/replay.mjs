@@ -80,7 +80,7 @@ export class Replay {
     if (!((_this$best = this.best) !== null && _this$best !== void 0 && _this$best.length)) return false;
     this.frames = this.best;
     this.start = this.frames[0].clock;
-    this.duration = this.frames.at(-1).clock - this.start + .75;
+    this.duration = this.frames[this.frames.length-1].clock - this.start + .75;
     this.position = 0;
     this.paused = false;
     this.speed = .65;
@@ -91,7 +91,7 @@ export class Replay {
   }
   advance(dt) {
     if (!this.paused) this.position += dt * this.speed;
-    if (this.position > this.duration) {
+    if (this.position >= this.duration) {
       this.position = this.duration;
       this.paused = true;
     }

@@ -32,6 +32,17 @@ const server=spawn(process.execPath,['serve.mjs'],{env:{...process.env,RALLY_POR
  }else{
    await p.waitForFunction(()=>document.body.innerText.includes('动作感应'),null,{timeout:23000}).catch(async e=>{console.log((await p.locator('body').innerText()).slice(-230));throw e});
  }
+ if(mode==='basic'){
+   await p.evaluate(()=>{window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))});
+   await act('resume');
+   await p.waitForFunction(()=>document.body.innerText.includes('动作感应')&&document.querySelector('#veil').hidden&&document.querySelector('#camera').currentTime>.1&&document.querySelector('#camera').srcObject?.active,null,{timeout:8000});
+   assert.deepEqual(await p.evaluate(()=>attempts.slice(-2)),[true,true]);
+   await p.evaluate(()=>document.querySelector('#camera').pause());
+   await p.waitForSelector('#deviceError',{timeout:7500});
+   assert.match(await p.innerText('#deviceError'),/停止更新/);
+   await act('direct');await p.waitForSelector('#touchzones:not([hidden])');
+   console.log('restored default lens and recovered stalled feed to touch');
+ }
  console.log(mode,'ok',await p.evaluate(()=>attempts));
  }
  }finally{await browser.close()}

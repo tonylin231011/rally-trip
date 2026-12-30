@@ -33,7 +33,12 @@ export function seal(index){
   circle(87,paper,ink,2);circle(81,null,ink,4);circle(57,null,ink,2.5);
   c.strokeStyle=ink;c.fillStyle=ink;c.lineJoin='round';c.lineCap='round';
   c.save();c.beginPath();c.arc(0,0,53,0,2*Math.PI);c.clip();
-  artwork[index].forEach((line,i)=>{c.lineWidth=i===0?4.7:3.7;c.stroke(new Path2D(line))});c.restore();
+  try{
+    artwork[index].forEach((line,i)=>{c.lineWidth=i===0?4.7:3.7;c.stroke(new Path2D(line))});
+  }catch(_){
+    c.font='bold 40px sans-serif';c.textAlign='center';c.fillText('0'+(index+1),0,14);
+  }
+  c.restore();
   c.font='900 15px "Bahnschrift", "Arial", sans-serif';c.textAlign='center';c.textBaseline='middle';
   function arc(str,s){
     const spacing=.182;
@@ -43,8 +48,13 @@ export function seal(index){
   }
   arc(names[index],1);arc('RALLY  /  0'+(index+1),-1);
   for(const s of [-1,1]){
-    c.save();c.translate(s*68,0);c.fill(new Path2D('M0 -8L2 -2L8 0L2 2L0 8L-2 2L-8 0L-2 -2Z'));c.restore();
+    c.save();c.translate(s*68,0);c.beginPath();c.moveTo(0,-8);
+    for(const [x,y] of [[2,-2],[8,0],[2,2],[0,8],[-2,2],[-8,0],[-2,-2]])c.lineTo(x,y);
+    c.closePath();c.fill();c.restore();
   }
   cache[index]=el;return el;
 }
-export const stampImage=i=>'<img class="badge" alt="'+names[i]+' 纪念章" src="'+seal(i).toDataURL('image/png')+'">';
+export function stampImage(i){
+  try{return '<img class="badge" alt="'+names[i]+' 纪念章" src="'+seal(i).toDataURL('image/png')+'">'}
+  catch(_){return '<span class="badge">'+names[i]+' ✓</span>'}
+}
