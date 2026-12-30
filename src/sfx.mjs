@@ -34,10 +34,15 @@ export class Effects{
   play(k,v={}){
     if(!this.enabled||!this.ctx)return;
     if(k==='hit'){
-      const x=v.position.x,p=(v.side===1?1:.6)*(.46+.65*v.q);
+      const x=v.position.x,p=(v.side===1?1:.6)*(.24+.88*v.q);
       this.tick(195+v.q*212,81,.143,.7*p,0,x);
       this.tick(1220+1050*v.q,343,.085,.73*p,0,x,true);
       this.tick(658,310,.076,.18*p,.005,x);
+      if(v.side===1 && v.q>.5){
+        const force=(v.q-.5)*2;
+        this.tick(172,68,.105,.46*force,0,x);
+        this.tick(3380,950,.042,.34*force,.002,x,true);
+      }
       if(this.court!==1)this.tick(1050,120,.32,.113*p,this.court===0?.127:.071,-x,true);
     }
     if(k==='bounce'){this.tick(412,117,.131,.29,0,v.x);this.tick(1290,510,.06,.23,0,v.x,true)}

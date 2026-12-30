@@ -656,7 +656,8 @@ export class Arena {
       this.pulses.push({
         age: 0,
         position: v.position,
-        hit: true
+        hit: true,
+        strength: v.side===1 ? v.q : .45
       });
       const col = v.side < 0 ? '#94e8ff' : v.q > .73 ? '#e4ff3f' : '#fff';
       this.burst(v.position, col, v.side === 1 ? Math.round(6 + 21 * v.q) : 7);
@@ -799,8 +800,8 @@ export class Arena {
           a = p.age / .36;
         c.globalAlpha = 1 - a;
         const [u, v] = this.project(x, y, z);
-        const radius = (p.hit ? 7 + 40 * a : 5 + 47 * a) * scale * 18 / (cam.position.z - z);
-        ring(c, u, v, radius, radius * (p.hit ? 1 : .36), p.hit ? '#ffffdb' : p.good ? '#c8ff64' : '#ff7861', 2.1 * scale);
+        const radius = (p.hit ? (6 + 39 * a) * (.58 + .82*p.strength) : 5 + 47 * a) * scale * 18 / (cam.position.z - z);
+        ring(c, u, v, radius, radius * (p.hit ? 1 : .36), p.hit ? (p.strength>.8?'#e4ff3f':'#ffffdb') : p.good ? '#c8ff64' : '#ff7861', 2.1 * scale);
       }
       this.flares = this.flares.filter(p => (p.age += dt) < p.life);
       for (const p of this.flares) {

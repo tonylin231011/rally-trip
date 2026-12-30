@@ -290,3 +290,62 @@ test('camera follows a curved swing through cooldown without a second strike',()
   }
   assert.equal(shots.length,1);assert.ok(shots[0].cross&&!shots[0].lift);
 });
+
+function readDrive(dx,dy,step,mirror=1){
+  const reader=new SwingReader();
+  let g;
+  for(let i=0;i<=4;i++){
+    const x=mirror*(-.85+dx*i/4);
+    const hit=reader.read({width:1,x,y:-.7+dy*i/4,z:0,elbow:x*.42},step*i);
+    if(hit)g=hit;
+  }
+  assert.ok(g);
+  return g;
+}
+test('rising backhands stay drives on both sides, vertical swings still lob',()=>{
+  for(const hand of [-1,1]){
+    for(const rise of [.6,1.2,1.65]){
+      const g=readDrive(1,rise,50,hand);
+      assert.equal(g.lift,false);
+      assert.match(returnShot(.065,g.power,g,hand).shot,/反手(?!挑高)/);
+    }
+    assert.ok(readDrive(.1,1.6,50,hand).lift);
+  }
+  assert.equal(strokeIntent([{x:0,y:0},{x:90,y:135}],32).lift,false);
+});
+test('extent and speed independently affect actual ball speed',()=>{
+  const drive=(x,y,ms)=>{
+    const g=readDrive(x,y,ms);
+    return returnShot(.065,g.power,g);
+  };
+  const small=drive(.72,.48,60),big=drive(1.85,1.25,60);
+  assert.ok(big.speed>small.speed+20 && big.z<small.z-1);
+  assert.ok(drive(1.24,.83,30).speed>drive(1.24,.83,70).speed+5);
+});
+test('queued swing uses power through contact and ignores follow-through afterwards',()=>{
+  const m=new Match({motion:true},()=>{},seeded(125));
+  m.ball={x:0,y:1.32,z:-11.6};m.strike(-1,0,8.8,1.25,false,.7);
+  while(m.left>.15)m.update(.001);
+  const gesture={power:.26};m.swing(0,gesture.power,gesture);
+  gesture.power=.98;
+  while(m.queued)m.update(.001);
+  assert.ok(m.speed>85 && m.p.swingRate>1);
+  const speed=m.speed;gesture.power=.2;m.update(.016);
+  assert.equal(m.speed,speed);
+});
+test('simple camera distinguishes a backhand with upward travel from a lob',()=>{
+  function swing(dx,dy){
+    const flow=new FrameMotion();
+    let g;
+    for(let i=0;i<5;i++){
+      const pixels=new Uint8Array(96*72*4),x=70-dx*i,y=49-dy*i;
+      for(let j=y;j<y+9;j++)pixels.fill(255,4*(j*96+x),4*(j*96+x+9));
+      const hit=flow.read(pixels,i*50);
+      if(hit)g=hit;
+    }
+    return g;
+  }
+  assert.equal(swing(7,9).lift,false);
+  assert.equal(swing(1,9).lift,true);
+  assert.ok(swing(10,3).power>swing(5,2).power);
+});

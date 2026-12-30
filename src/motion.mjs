@@ -80,7 +80,7 @@ export function measure(lm, hand = 1, aspect = 4 / 3) {
 // has zero deviation from its chord, unlike a curved cross-court stroke.
 export function strokeIntent(path,min) {
   const a=path[0], b=path[path.length-1], dx=b.x-a.x, dy=b.y-a.y;
-  const lift=dy>=min && dy>Math.abs(dx)*1.15;
+  const lift=dy>=min && dy>Math.abs(dx)*2.25;
   const len=Math.hypot(dx,dy);
   let bend=0;
   if(!lift && Math.abs(dx)>=min){
@@ -94,17 +94,44 @@ export function strokeIntent(path,min) {
 }
 
 // Arm immediately. Samples arriving before contact can refine the same shot.
-function track(reader,gesture,path,min,ms){
-  reader.pending={gesture,path,min,until:ms+175};
+// Track extent and the fastest sustained segment, not a single noisy frame.
+// Camera coordinates are fractions of the image or multiples of shoulder width.
+function track(reader,gesture,path,min,ms,frame=false){
+  reader.pending={gesture,path,min,frame,until:ms+210};
   refine(reader,null,ms);
   return gesture;
 }
 function refine(reader,p,ms){
   const t=reader.pending;
   if(!t || ms>t.until){reader.pending=null;return}
-  if(p)t.path.push(p);
-  const intent=strokeIntent(t.path,t.min);
-  if(intent.lift || intent.cross || t.gesture.lift || t.gesture.cross) Object.assign(t.gesture,intent);
+  const {path,min,frame,gesture}=t;
+  if(p) path.push(p);
+  const a=path[0],b=path[path.length-1];
+  const unit=frame ? .1 : min/.46;
+  let width=0,rise=0,down=0,range=0,peak=0,upSteps=0;
+  for(let i=1;i<path.length;i++){
+    const s=path[i],prev=path[i-1];
+    width=Math.max(width,Math.abs(s.x-a.x));
+    rise=Math.max(rise,s.y-a.y);
+    down+=Math.max(0,prev.y-s.y);
+    if(s.y-prev.y>.09*unit)upSteps++;
+    const dist=o=>Math.hypot(s.x-o.x,s.y-o.y,frame?0:(s.z-o.z)*.45);
+    range=Math.max(range,dist(a));
+    let j=i-1;
+    while(j>0 && s.t-path[j].t<65)j--;
+    peak=Math.max(peak,dist(path[j])*1000/Math.max(frame?45:60,s.t-path[j].t));
+  }
+  const amplitude=clamp(range/unit/(frame?3.15:2.05),0,1);
+  const speed=clamp(peak/unit/(frame?22:12),0,1);
+  gesture.power=clamp(.09+.49*amplitude+.42*speed,.16,1);
+  gesture.range=range;
+  const dy=b.y-a.y, dx=b.x-a.x;
+  // A rising drive is normal. Require sustained, nearly vertical travel for a lob.
+  gesture.lift=upSteps>=2 && b.t-a.t>=80 && dy>unit*(frame?1.45:.92) && width<dy*.36 &&
+    down<dy*.16 && rise-dy<dy*.1;
+  gesture.cross=!gesture.lift && Math.abs(dx)>Math.max(min*1.6,Math.abs(dy)*1.2) &&
+    strokeIntent(path,min).cross;
+  gesture.dir=gesture.lift?0:Math.abs(dx)>Math.max(.25*unit,Math.abs(dy)*.42)?Math.sign(dx):0;
 }
 
 export class SwingReader {
@@ -178,11 +205,8 @@ export class SwingReader {
     this.idle = false;
     this.last = this.slowAt = ms;
     const dir = Math.abs(dx) > Math.max(.27, Math.abs(dy) * .59) ? Math.sign(dx) : 0;
-    const speedArm = Math.hypot(dx, dy, dz * .35) / dt;
     return track(this,{
       dir,
-      power: clamp(.16 + (speedArm - 1.8) * .097, .16, 1),
-      range: Math.hypot(dx, dy),
       side: Math.abs(start.x) > .31 ? Math.sign(start.x) : -dir
     },this.queue.slice(),threshold,ms);
   }
@@ -244,7 +268,7 @@ export class FrameMotion {
     }
     const x = 1 - sx / (count * w),
       y = sy / (count * h);
-    const point={x,y:-y};
+    const point={x,y:-y,t:now};
     refine(this,point,now);
     if (!this.first || now - this.first.t > 290) {
       this.path=[point];
@@ -260,15 +284,11 @@ export class FrameMotion {
       dy = y - this.first.y;
     if (now - this.first.t < 38 || now - this.last < 550) return;
     if (Math.hypot(dx, dy) < .034 && area < (compact ? .012 : .021)) return;
-    const rate = Math.hypot(dx, dy) * 1000 / (now - this.first.t);
     const origin = this.first.x - .5;
     this.first = null;
     this.last = now;
     return track(this,{
-      dir: Math.abs(dx) > Math.max(.026, Math.abs(dy) * .65) ? Math.sign(dx) : 0,
-      side: Math.abs(origin) > .085 ? Math.sign(origin) : -Math.sign(dx),
-      lift: -dy > Math.max(.055, Math.abs(dx) * 1.25),
-      power: clamp(.12 + rate * .4 + Math.min(.16, area * 1.7), .16, 1)
-    },this.path.slice(),.055,now);
+      side: Math.abs(origin) > .085 ? Math.sign(origin) : -Math.sign(dx)
+    },this.path.slice(),.055,now,true);
   }
 }

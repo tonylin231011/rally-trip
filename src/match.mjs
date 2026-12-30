@@ -189,6 +189,7 @@ export class Match {
       a.z = a.side * 12.15;
       a.dx = a.dz = a.wind = a.drive = 0;
       a.hitAge = 10;
+      a.swingRate = 1;
       a.serve = false;
       a.sideHit = a.side === 1 ? this.opt.hand : -1;
     }
@@ -251,10 +252,11 @@ export class Match {
   }
   humanHit() {
     const {
-      power, at, side, gesture
+      power: initialPower, at, side, gesture
     } = this.queued;
     const {lift,cross}=gesture;
-    const dir=(lift || cross) ? (gesture.dir == null ? this.queued.dir : gesture.dir) : this.queued.dir;
+    const power=Number.isFinite(gesture.power)?clamp(gesture.power,0,1):initialPower;
+    const dir=gesture.dir == null ? this.queued.dir : clamp(gesture.dir,-1,1);
     this.queued = null;
     const serving = this.phase === 'toss',
       volley = !serving && this.f.volley;
@@ -272,14 +274,14 @@ export class Match {
     const error = at - .065;
     const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), 0, 1);
     const perfect = Math.abs(error) < .058;
-    const q = (.23 + .77 * power) * (.49 + .51 * precision);
+    const q = (.12 + .88 * power) * (.67 + .33 * precision);
     this.stats.tries++;
     this.stats.hits++;
     if (perfect) this.stats.perfect++;
     let x, z, time;
     const scatter = (this.rand() - .5) * (.12 + (1 - precision) * .42);
     const stroke = side === this.opt.hand ? '正手' : '反手';
-    const drop = this.duel && !serving && !smash && !lob && !angle && power < .36;
+    const drop = this.duel && !serving && !smash && !lob && !angle && power < .30;
     const label = serving ? '发球' : smash ? '高压扣杀' : stroke + (lob ? '挑高' : angle ? '斜线' : drop ? '放短' : volley ? '截击' : power > .76 ? '强攻' : '');
     if (serving) {
       x = -this.boxSide * 2 + dir * 1.15 + scatter;
@@ -308,7 +310,7 @@ export class Match {
           z = -5.6;
           x = dir * 3.25 + scatter;
         }
-        time = Math.hypot(x - this.ball.x, z - this.ball.z) / (smash ? 30 : volley ? 14 + q * 10 : 12.2 + q * 13.4);
+        time = Math.hypot(x - this.ball.x, z - this.ball.z) / (smash ? 19 + q * 14 : volley ? 10 + q * 15 : 9.6 + q * 18.6);
       }
       if (precision < .09 && error > 0) {
         if (dir) x = Math.sign(dir) * 4.54;else z = -12.38;
@@ -409,6 +411,7 @@ export class Match {
     a.overhead = !!style.smash;
     recv.overhead = recv.lob = recv.volley = false;
     a.hitAge = 0;
+    a.swingRate = .74 + .56*q;
     a.serve = serve;
     a.hitHeight = this.ball.y;
     a.swingSide = a.sideHit;
@@ -542,7 +545,7 @@ export class Match {
     this.restart();
   }
   move(a, dt) {
-    a.hitAge += dt;
+    a.hitAge += dt * (a.swingRate || 1);
     const receiving = this.phase === 'flight' && a.side !== this.hitter;
     const approach = receiving && this.t > this.reaction;
     let x = a.x,
@@ -569,7 +572,8 @@ export class Match {
       a.lob = !!this.queued.gesture.lift;
       a.overhead = !!this.f.volley && !a.lob && !this.queued.gesture.cross && sample(this.f,this.f.contact).y > 1.68;
     }
-    const armTime = receiving ? .205 : .245;
+    const effort = a.side===1 && this.queued ? this.queued.gesture.power : undefined;
+    const armTime = (receiving ? .205 : .245) / (Number.isFinite(effort) ? .8+.38*effort : 1);
     const committed = a.side === -1 || this.queued;
     const lead = a.side === 1 && this.queued ? this.queued.lead : 0;
     a.drive = anticipate && !this.missed ? clamp(1 - (remaining-lead)/armTime,0,committed?1:.55) : 0;

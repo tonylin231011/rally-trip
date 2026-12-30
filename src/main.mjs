@@ -211,7 +211,7 @@ function settings() {
 }
 function help() {
   helpBack = panel;
-  modal('help', title('HOW TO PLAY', '第一拍，从这里开始') + '<div class="guide"><i>1</i><div><b>原地站好，角色自动追球</b><p>正对镜头，留足挥臂空间。「免校准开打」直接感应画面里的运动，请固定镜头、避开走动的人。「精准体感」举惯用手，向左、向右各试挥一次。</p></div>' + '<i>2</i><div><b>看球上的圆圈，变绿时挥拍</b><p>体感模式自动抛球。用惯用手从一侧向另一侧挥过身前，从持拍侧起挥打正手，从另一侧起挥打反手。快挥打深，轻挡放短。向上直挑打高球，横向画弧打对角，触屏也能上划、画弧。白圈时击球最佳，橙圈偏晚。键盘按住 Shift 击球放短，↑ 挑高。</p></div>' + '<i>3</i><div><b>控制线路，调动对手</b><p>键盘按空格抛球，按 ←、空格、→ 直接回球。鼠标或触屏可点画面左、中、右区域。提前太多会出界，错过两次发球丢一分。</p></div>' + '<i>4</i><div><b>四种玩法</b><p>快速赛抢 5 分。环球赛每站抢 2 分，三站赢两站夺冠。练习场后六球瞄准发光圆。一球穿越共 12 球，每连回 2 球换景。按 Esc 或右上角按钮暂停，精准体感还可双手举过肩一秒暂停。</p></div></div>' + buttons(button('back', '知道了', 'primary', 'check')));
+  modal('help', title('HOW TO PLAY', '第一拍，从这里开始') + '<div class="guide"><i>1</i><div><b>原地站好，角色自动追球</b><p>正对镜头，留足挥臂空间。「免校准开打」直接感应画面里的运动，请固定镜头、避开走动的人。「精准体感」举惯用手，向左、向右各试挥一次。</p></div>' + '<i>2</i><div><b>看球上的圆圈，变绿时挥拍</b><p>体感模式自动抛球。用惯用手从一侧向另一侧挥过身前，从持拍侧起挥打正手，从另一侧起挥打反手。快挥打深，轻挡放短。斜向上挥打正常回球，持续竖直上挑打高球，横向画弧打对角，触屏也能上划、画弧。白圈时击球最佳，橙圈偏晚。键盘按住 Shift 击球放短，↑ 挑高。</p></div>' + '<i>3</i><div><b>控制线路，调动对手</b><p>键盘按空格抛球，按 ←、空格、→ 直接回球。鼠标或触屏可点画面左、中、右区域。提前太多会出界，错过两次发球丢一分。</p></div>' + '<i>4</i><div><b>四种玩法</b><p>快速赛抢 5 分。环球赛每站抢 2 分，三站赢两站夺冠。练习场后六球瞄准发光圆。一球穿越共 12 球，每连回 2 球换景。按 Esc 或右上角按钮暂停，精准体感还可双手举过肩一秒暂停。</p></div></div>' + buttons(button('back', '知道了', 'primary', 'check')));
 }
 function passport() {
   const stamps = courts.map((t, i) => {
@@ -1166,6 +1166,7 @@ $('stage').addEventListener('pointerdown', e => {
   if (panel || e.isPrimary === false || e.target.closest('[data-act]')) return;
   swipe = {
     path:[{x:e.clientX,y:-e.clientY}],
+    started:performance.now(),
     x: e.clientX,
     y: e.clientY,
     dir: (_e$target$closest = e.target.closest('button')) === null || _e$target$closest === void 0 ? void 0 : _e$target$closest.dataset.dir
@@ -1183,8 +1184,11 @@ $('stage').addEventListener('pointerup', e => {
     delta = x - swipe.x;
   const {lift,cross,dir:aim}=strokeIntent(swipe.path,Math.max(32,innerHeight*.055));
   const dir = lift||cross ? aim : Math.abs(delta)>30 ? Math.sign(delta) : swipe.dir!=null ? Number(swipe.dir) : x < innerWidth * .38 ? -1 : x > innerWidth * .62 ? 1 : 0;
+  const span=Math.hypot(delta,e.clientY-swipe.y)/innerHeight;
+  const duration=Math.max(65,performance.now()-swipe.started);
+  const power=span<.045 ? 1 : .12+.45*clamp(span/.34,0,1)+.43*clamp(span*600/duration,0,1);
   swipe = null;
-  press(dir,1,lift,cross);
+  press(dir,power,lift,cross);
 });
 $('stage').addEventListener('pointercancel', () => swipe = null);
 if (!window.PointerEvent) {

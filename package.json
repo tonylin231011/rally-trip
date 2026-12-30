@@ -1,6 +1,6 @@
 {
   "name": "rally-trip",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "private": true,
   "description": "挥拍去旅行 · 本机摄像头体感网球",
   "scripts": {
