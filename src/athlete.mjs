@@ -289,20 +289,25 @@ export class Player {
     const jump = victory ? Math.max(0, sin((match.t - .18) * 7.3)) * clamp((1 - match.t) * 3, 0, 1) : 0;
     const swing = a.hitAge < .56,
       age = a.hitAge;
-    const follow = swing ? Math.min(1, age * 5.8) * clamp((.57 - age) * 3.6, 0, 1) : 0;
-    const reach = swing ? clamp(1 - age * 4.5, 0, 1) : 0;
+    const ease=n=>{n=clamp(n,0,1);return n*n*(3-2*n)};
     const hit = (swing ? a.swingSide || a.sideHit : a.sideHit) * side * mirror;
-    const drive = swing ? 0 : a.drive || 0;
-    const wind = swing ? 0 : a.wind * (1 - drive * .64);
-    const serve = a.serve && (swing || match.phase === 'toss');
+    const serve = a.overhead || a.serve&&(swing||match.phase==='toss');
+    const lob = !serve && a.lob;
+    const block = !serve&&!lob&&a.volley;
+    const drive = swing?0:ease(a.drive||0);
+    const wind = swing?0:ease(a.wind)*(1-drive);
+    const reach = swing?1-ease(age/(block?.095:.155)):drive;
+    const follow = swing?ease(age/(block?.105:.2))*(1-ease((age-.265)/.3)):0;
+    const load=wind*(block?.42:1);
+    const push=serve?reach*.125:reach*.042;
     const move = a.dx * side * mirror;
-    const y = .825 + .018 * sin(time * 5) + .058 * run * abs(sin(a.step)) - .102 * wind + .23 * jump + .1 * reach * (serve ? 1 : 0);
-    const angle = hit * (-wind * .93 + follow * 1.18 - (hit < 0 ? .77 : .11) * reach) - move * .044;
-    const lean = -.046 * move + .085 * follow * hit;
+    const y=.815+.018*sin(time*5)+.052*run*abs(sin(a.step))-(serve?.164:.115)*load+push+.23*jump;
+    const angle=hit*(-load*(serve?1.12:1.04)+follow*(block?.33:1.17)+reach*(hit<0?-.84:.17))-move*.038;
+    const lean=-.03*move+hit*(serve?-.19*load+.22*reach:.09*follow);
     this.pelvis.position.y = y;
-    this.pelvis.rotation.set(.05, angle * .53, lean * .65);
+    this.pelvis.rotation.set(.05, angle * .49 + hit*.21*sin(PI*drive), lean * .65);
     this.torso.position.set(0, y, 0);
-    this.torso.rotation.set(-.16 - .19 * run, angle, lean, 'YXZ');
+    this.torso.rotation.set(-.12 - .16 * run + (serve?.31*load-.23*follow:-.14*load), angle, lean, 'YXZ');
     const center = V(0, .44, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
     this.head.position.copy(center).add(V(.017 * move, .302, -.02));
     this.head.rotation.set(.045 * sin(time * 3) + .045 * wind, angle * .32 - (match.ball ? clamp((match.ball.x - a.x) * .087, -.52, .52) * side * mirror : 0), lean * .55);
@@ -319,7 +324,11 @@ export class Player {
       const phase = a.step + (s < 0 ? PI : 0),
         lift = Math.max(0, cos(phase)) * run;
       const hip = V(s * .121, y, 0);
-      const foot = V(s * (.345 + .124 * wind + .121 * reach) + .225 * sin(phase) * run * Math.sign(move), .13 + .213 * lift + .235 * jump + .104 * follow * (s === hit ? 1 : 0), s * (.045 + .127 * (wind + reach) * hit) + .18 * sin(phase) * run);
+      const rear=s===hit;
+      const step=rear?.22:-.22;
+      const foot=V(s*(.315+(serve?-.125:.14)*load+.055*reach)+.225*sin(phase)*run*Math.sign(move),
+        .13+.213*lift+.235*jump+(rear?.17*follow:0)+(serve?.108*reach:0),
+        step*(load+reach)*(serve?1.6:1)+(rear?(serve?.38:-.29):-.1)*follow+.18*sin(phase)*run);
       const knee = joint(hip, foot, V(.39 * s, 0, -1), .395);
       between(thigh, hip, knee);
       between(calf, knee, foot);
@@ -327,24 +336,36 @@ export class Player {
       shoe.rotation.set(-lift * .76, -s * .34 + angle * .28, -.12 * move * run);
       const sh = V(.209 * s, .371, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
       const wrist = V(s * (.234 + .098 * run), y + .164 + .055 * sin(phase) * run, -.47 + .17 * run * sin(phase));
-      if (s === 1) {
-        var _match$intercept;
-        wrist.lerp(serve ? V(.33, y + .794, .115) : V(.51 * hit, y + .236, .197), wind);
-        wrist.lerp(V(-hit * .28, y + .619, -.48), follow);
-        const goal = serve ? V(.37, 1.756, -.245) : V(.58 * hit, clamp(drive ? ((_match$intercept = match.intercept) === null || _match$intercept === void 0 ? void 0 : _match$intercept.y) || 1 : a.hitHeight, .68, 1.47), -.354);
-        wrist.lerp(goal, reach || drive);
-        wrist.y += jump * .44;
+      const ht=clamp(swing?a.hitHeight:match.intercept?.y||1,.65,1.45);
+      const target=serve?V(.38,1.77,-.27):V(hit*(block?.46:.55),ht+(lob?-.095:0),block?-.51:-.38);
+      const take=serve?V(.47,1.43,.29):V(hit*.52,y+(block?.46:.28),block?-.24:.22);
+      const finish=serve?V(-.36,y+.10,-.39):block?V(.25*hit,y+.48,-.56):lob?V(.05*hit,1.55,-.51):V(-hit*.31,y+.65,-.41);
+      const arc=sin(PI*drive);
+      const through=sin(PI*clamp(age/.20,0,1))*(swing?1:0);
+      const handPath=V(.26,y+.18,-.45).lerp(take,wind).lerp(target,reach);
+      handPath.y-=arc*(serve?.04:block?.02:.17);
+      handPath.z+=arc*(serve?.27:.11);
+      if(swing)handPath.copy(target).lerp(finish,ease(age/(block?.105:.20))).lerp(V(.26,y+.18,-.45),ease((age-.265)/.30));
+      handPath.z-=(block?.052:.21)*through;
+      if(s===1){
+        wrist.copy(handPath);
+        const aim=V(.54,.77,-.32);
+        const back=serve?V(-.18,-.74,.78):block?V(.63*hit,.71,-.15):V(.72*hit,.53,.68);
+        const impact=serve?V(.28,.93,-.28):V(.94*hit,lob?.16:.03,-.14);
+        const end=serve?V(-.78,-.46,.32):block?V(.56*hit,.56,-.6):lob?V(-.38*hit,.95,-.08):V(-.58*hit,.65,.54);
+        aim.lerp(back,wind).lerp(impact,reach);
+        aim.z+=.57*arc;aim.y-=arc*(serve?.13:block?0:.58);
+        if(swing)aim.copy(impact).lerp(end,ease(age/(block?.105:.20))).lerp(V(.54,.77,-.32),ease((age-.265)/.30));
+        aim.z-=through*.89;
         this.racket.position.copy(wrist);
-        const aim = V(.51, .75, -.31).lerp(serve ? V(.34, .46, .78) : V(.68 * hit, .52, .59), wind);
-        aim.lerp(V(-hit * .613, .67, .084), follow);
-        aim.lerp(serve ? V(.39, .8, -.25) : V(hit * .87, .048, -.14), reach || drive);
-        this.racket.quaternion.setFromUnitVectors(up, aim.normalize());
-        this.racket.rotateY(.19 * (wind - follow));
-      } else {
-        wrist.lerp(serve ? V(.038, 1.57, -.458) : V(-.45 * hit, y + .317, -.339), wind);
-        wrist.lerp(V(-.279, y + .22, .19), follow);
-        wrist.lerp(hit < 0 && !serve ? V(-.483, clamp(a.hitHeight, .69, 1.47), -.34) : V(-.677, y + .14, .134), reach);
-        wrist.y += jump * .751;
+        this.racket.quaternion.setFromUnitVectors(up,aim.normalize());
+        this.racket.rotateY((lob?.38:.12)*hit*(wind+reach)-.4*follow);
+      }else if(hit<0&&!serve){
+        wrist.lerp(handPath.clone().add(V(-.095,.032,.005)),clamp(wind+reach+follow*1.8,0,1));
+      }else{
+        wrist.lerp(serve?V(-.46,1.79,-.30):V(-.18,y+.48,-.57),wind);
+        wrist.lerp(V(-.26,y+.21,-.31),reach);
+        wrist.lerp(V(-.45,y+.32,.17),follow);
       }
       handMesh.position.copy(wrist);
       const elbow = joint(sh, wrist, V(.46 * s, -1, .68), .307);

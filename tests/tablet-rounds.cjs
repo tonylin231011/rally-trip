@@ -14,14 +14,25 @@ const server=spawn(process.execPath,['serve.mjs'],{env:{...process.env,RALLY_POR
    const frames=window.requestAnimationFrame;let t=performance.now();
    window.requestAnimationFrame=f=>frames(now=>f(window.normal?now:(t+=80)));
    window.draws=0;const draw=CanvasRenderingContext2D.prototype.drawImage;
-   CanvasRenderingContext2D.prototype.drawImage=function(img,...args){if(args.length===8&&args[2]===144)window.draws++;return draw.call(this,img,...args)}
+   CanvasRenderingContext2D.prototype.drawImage=function(img,...args){if(args.length===8&&[324,168].includes(args[2]))window.draws++;return draw.call(this,img,...args)}
  });
  const act=k=>p.locator('#dialog [data-act="'+k+'"]').first().tap();
  const start=async mode=>{await p.tap('[data-mode='+mode+']');await p.tap('#start');await act('direct')};
  await p.goto(url);await start('practice');
  await p.evaluate(()=>{
    let shots=0;
-   const tap=()=>{const el=document.querySelector('#stage');for(let type of ['pointerdown','pointerup'])el.dispatchEvent(new PointerEvent(type,{bubbles:true,isPrimary:true,clientX:shots%2?110:820,clientY:400}));shots++};
+   window.strokes=[];
+   const grade=document.querySelector('#grade');
+   new MutationObserver(()=>strokes.push(grade.textContent)).observe(grade,{childList:true});
+   const tap=()=>{
+     const el=document.querySelector('#stage');
+     const path=shots===0?[[470,400],[471,335],[475,260]]:
+       shots===1?[[400,400],[465,320],[540,395]]:[[shots%2?110:820,400],[shots%2?110:820,400]];
+     path.forEach(([clientX,clientY],i)=>el.dispatchEvent(new PointerEvent(
+       i===0?'pointerdown':i===path.length-1?'pointerup':'pointermove',
+       {bubbles:true,isPrimary:true,clientX,clientY})));
+     shots++;
+   };
    window.bot=new MutationObserver(()=>{if(document.querySelector('#instruction').classList.contains('hot'))tap()});
    bot.observe(document.querySelector('#instruction'),{attributes:true,attributeFilter:['class']});
  });
@@ -32,6 +43,9 @@ const server=spawn(process.execPath,['serve.mjs'],{env:{...process.env,RALLY_POR
    await p.waitForSelector('#dialog [data-act=replay]',{timeout:20000});console.log('finished',i+1);
    if(!i)await act('replay');
  }
+ const feedback=await p.evaluate(()=>strokes.join(' '));
+ assert.match(feedback,/挑高/);assert.match(feedback,/斜线/);
+ console.log('touch trajectories verified');
  await act('home');await p.evaluate(()=>{window.normal=true;bot.disconnect()});await p.tap('#start');await act('simple');
  await p.waitForFunction(()=>document.body.innerText.includes('动作感应')).catch(async e=>{console.log((await p.locator('body').innerText()).slice(-280));throw e});
  console.log('camera started');assert.deepEqual(errors,[]);

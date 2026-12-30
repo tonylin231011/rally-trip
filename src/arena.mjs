@@ -271,7 +271,8 @@ export class Arena {
           img.failed = true;
           if (window.__rallyAssetError) window.__rallyAssetError('球员图片加载失败（athlete' + i + '.webp），已用简易球员代替。');
         };
-        img.src = media('athlete' + i + '.webp');
+        const url = media('athlete' + i + '.webp');
+        img.src = url.startsWith('assets/') ? url+'?v=130' : url;
         return img;
       });
       this.plate = new Image();
@@ -609,10 +610,13 @@ export class Arena {
         const hitting = a.hitAge < .555;
         const dir = (hitting ? a.swingSide || a.sideHit : a.sideHit) * side * flip;
         const serve = a.overhead || a.serve && (m.phase === 'toss' || hitting);
-        tile = 32 + (serve ? 40 : dir < 0 ? 20 : 0) + (hitting ? 7 + Math.min(12, Math.floor(a.hitAge / .043)) : a.drive > .79 ? 7 : Math.max(0, Math.round(7 * a.wind) - 1));
+        const base=serve?72:a.lob?100:a.volley?140:32;
+        const frame=hitting?7+Math.min(12,Math.floor(a.hitAge/.043)):
+          a.drive>0?3+Math.min(4,Math.round(a.drive*4)):clamp(Math.ceil(a.wind*4)-1,0,3);
+        tile=base+(!serve&&dir<0?20:0)+frame;
       } else if (Math.hypot(a.dx, a.dz) > .45) tile = 8 + (a.dx * flip > 0 ? 12 : 0) + Math.floor(a.step * 6 / pi) % 12;
-      const tw=img.naturalWidth/10, th=img.naturalHeight/10;
-      const ax = tile % 10 * tw, ay = Math.floor(tile / 10) * th;
+      const tw=img.naturalWidth/12, th=img.naturalHeight/15;
+      const ax = tile % 12 * tw, ay = Math.floor(tile / 12) * th;
       c.save();
       c.translate(x, y);
       c.fillStyle = '#04163760';
@@ -622,10 +626,10 @@ export class Arena {
       c.save();
       c.transform(flip * .67, -.035, .55, -.32, 0, 0);
       c.globalAlpha = .18;
-      c.drawImage(img, ax, ay, tw, th, -unit * 1.68, -sy * 2.54, unit * 3.36, sy * 2.80);
+      c.drawImage(img, ax, ay, tw, th, -unit * 1.86, -sy * 2.84, unit * 3.72, sy * 3.10);
       c.restore();
       c.scale(flip, 1);
-      c.drawImage(img, ax, ay, tw, th, -unit * 1.68, -sy * 2.54, unit * 3.36, sy * 2.80);
+      c.drawImage(img, ax, ay, tw, th, -unit * 1.86, -sy * 2.84, unit * 3.72, sy * 3.10);
       c.restore();
     }
   }

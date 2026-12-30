@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Match,seeded,flight,legal,sample,BASE,BOX,SIDE,R,inZone,practiceFeedback} from '../src/match.mjs';
-import {measure,SwingReader,HandPointer,FrameMotion} from '../src/motion.mjs';
+import {strokeIntent,measure,SwingReader,HandPointer,FrameMotion} from '../src/motion.mjs';
 import {Replay} from '../src/replay.mjs';
 
 const close=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
@@ -244,4 +244,49 @@ test('frame motion distinguishes the same sweep at two velocities',()=>{
   };
   assert.ok(sweep(45).power>sweep(135).power+.25);
   assert.equal(sweep(45).side,-1);
+});
+
+test('upward, straight diagonal and arcing input have distinct outcomes',()=>{
+  const intent=(...points)=>strokeIntent(points.map(([x,y])=>({x,y})),32);
+  const arc=intent([0,0],[60,40],[120,10]);
+  const up=intent([0,0],[8,60],[12,110]);
+  const flat=intent([0,0],[60,40],[120,80]);
+  assert.ok(arc.cross&&!arc.lift&&up.lift&&!up.cross&&!flat.cross&&!flat.lift);
+  const lob=returnShot(.065,.25,up),cross=returnShot(.065,.24,arc);
+  assert.ok(lob.z<-9&&lob.shot.includes('挑高'));
+  assert.ok(cross.x>3&&cross.shot.includes('斜线'));
+});
+test('curved shots from either flank target the opposite corner and report actual direction',()=>{
+  for(const lane of [-1,1]){
+    let grade;
+    const m=new Match({},(k,v)=>{if(k==='grade')grade=v},seeded(1));
+    m.ball={x:0,z:-11,y:1.2};m.strike(-1,lane*2,9,1.35,false,.7);
+    while(m.left>.12)m.update(.002);
+    const gesture={dir:lane};m.swing(lane,.8,gesture);
+    gesture.cross=true;
+    while(m.queued)m.update(.002);
+    assert.ok(m.f.x*lane<-3&&m.f.clearance>0);
+    assert.equal(grade.dir,-lane);
+  }
+});
+test('intentional lob overrides a high volley and clears the net player',()=>{
+  const m=new Match({},()=>{},seeded(1));
+  m.p.z=4;m.p.net=true;m.cpu.net=true;m.cpu.z=-4;
+  m.ball={x:0,z:-10,y:1.3};m.strike(-1,0,9,1.2,false,.7);
+  assert.ok(m.f.volley&&m.p.overhead);
+  while(m.left>.07)m.update(.002);
+  m.swing(0,.7,{lift:true});
+  while(m.queued)m.update(.002);
+  assert.ok(m.p.lob&&!m.p.overhead&&!m.f.volley&&m.f.z<-9);
+  assert.ok(sample(m.f,m.f.time/2).y>5);
+});
+test('camera follows a curved swing through cooldown without a second strike',()=>{
+  const flow=new FrameMotion(),shots=[];
+  for(const [i,y] of [40,32,22,22,32,40].entries()){
+    const pixels=new Uint8Array(96*72*4);
+    for(let row=y;row<y+10;row++)pixels.fill(255,4*(row*96+70-i*10),4*(row*96+80-i*10));
+    const shot=flow.read(pixels,i*50);
+    if(shot)shots.push(shot);
+  }
+  assert.equal(shots.length,1);assert.ok(shots[0].cross&&!shots[0].lift);
 });

@@ -184,7 +184,7 @@ export class Match {
       const serving = a.side === this.server;
       a.x = this.practice || this.warp ? 0 : serving ? this.boxSide * 1.1 : -this.boxSide * 1.25;
       a.net = false;
-      a.overhead = false;
+      a.overhead = a.lob = a.volley = false;
       a.shot = "";
       a.z = a.side * 12.15;
       a.dx = a.dz = a.wind = a.drive = 0;
@@ -241,7 +241,7 @@ export class Match {
       power,
       at: left,
       side,
-      lift: gesture.lift,
+      gesture,
       lead
     };
     if (this.incoming) this.p.sideHit = side;
@@ -251,12 +251,10 @@ export class Match {
   }
   humanHit() {
     const {
-      dir,
-      power,
-      at,
-      side,
-      lift
+      power, at, side, gesture
     } = this.queued;
+    const {lift,cross}=gesture;
+    const dir=(lift || cross) ? (gesture.dir == null ? this.queued.dir : gesture.dir) : this.queued.dir;
     this.queued = null;
     const serving = this.phase === 'toss',
       volley = !serving && this.f.volley;
@@ -268,7 +266,9 @@ export class Match {
       this.emit('reach');
       return;
     }
-    const smash = volley && this.ball.y > 1.68;
+    const lob = !serving && !!lift;
+    const angle = !serving && !lob && !!cross;
+    const smash = volley && !lob && !angle && this.ball.y > 1.68;
     const error = at - .065;
     const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), 0, 1);
     const perfect = Math.abs(error) < .058;
@@ -279,9 +279,8 @@ export class Match {
     let x, z, time;
     const scatter = (this.rand() - .5) * (.12 + (1 - precision) * .42);
     const stroke = side === this.opt.hand ? '正手' : '反手';
-    const lob = this.duel && !serving && !smash && lift;
-    const drop = this.duel && !serving && !smash && !lob && power < .36;
-    const label = serving ? '发球' : smash ? '高压扣杀' : stroke + (lob ? '挑高' : drop ? '放短' : volley ? '截击' : power > .76 ? '强攻' : '');
+    const drop = this.duel && !serving && !smash && !lob && !angle && power < .36;
+    const label = serving ? '发球' : smash ? '高压扣杀' : stroke + (lob ? '挑高' : angle ? '斜线' : drop ? '放短' : volley ? '截击' : power > .76 ? '强攻' : '');
     if (serving) {
       x = -this.boxSide * 2 + dir * 1.15 + scatter;
       z = -(4.65 + q * 1.28);
@@ -292,8 +291,14 @@ export class Match {
       x = dir * (2.55 + .95 * precision) + scatter + pull * (this.duel ? 1.46 : .68);
       z = -(6.35 + q * 4.13 + error * 3.3);
       if (lob) {
-        z = -7.5 - 3.3 * q;
-        time = 1.28 + .85 * power;
+        x = dir * 2.65 + scatter;
+        z = -9 - 1.85 * q;
+        time = 1.89 + .36 * power;
+      } else if (angle) {
+        const corner = Math.abs(this.ball.x) > .65 ? -Math.sign(this.ball.x) : dir || -side;
+        x = corner * (3.05 + .47 * precision) + scatter;
+        z = -7.25 - 2.25 * q;
+        time = Math.hypot(x - this.ball.x,z - this.ball.z)/(13+11*q);
       } else if (drop) {
         z = -3.2 - 2 * power;
         time = 1.26;
@@ -327,7 +332,7 @@ export class Match {
     });
     this.emit('grade', {
       result,
-      dir,
+      dir: angle ? Math.sign(x) : dir,
       stroke: label,
       power,
       offset: Math.round(error * 1000)
@@ -399,7 +404,10 @@ export class Match {
     const a = side === 1 ? this.p : this.cpu,
       recv = side === 1 ? this.cpu : this.p;
     this.hitter = side;
-    recv.overhead = false;
+    a.lob = !!style.lob;
+    a.volley = !!style.volley;
+    a.overhead = !!style.smash;
+    recv.overhead = recv.lob = recv.volley = false;
     a.hitAge = 0;
     a.serve = serve;
     a.hitHeight = this.ball.y;
@@ -430,7 +438,7 @@ export class Match {
       }
       if (cut > path.tn && cut < time - .05 && sample(path, cut).y < 2.62) {
         path.contact = cut;
-        path.volley = true;
+        path.volley = recv.volley = true;
         recv.overhead = sample(path, cut).y > 1.68;
       } else if (style.lob) recv.net = false;
     }
@@ -557,8 +565,14 @@ export class Match {
     a.wind = toward(a.wind, this.missed ? 0 : prepare, dt * 6);
     const anticipate = receiving || this.phase === 'toss' && a.side === this.server;
     const remaining = receiving ? this.f.contact - this.t : .99 - this.t;
-    const armTime = a.side === 1 && this.queued ? Math.max(.11, this.queued.at) : .15;
-    a.drive = anticipate && !this.missed && (a.side === 1 && this.queued || a.side === -1) ? clamp(1 - remaining / armTime, 0, 1) : 0;
+    if (receiving && a.side === 1 && this.queued) {
+      a.lob = !!this.queued.gesture.lift;
+      a.overhead = !!this.f.volley && !a.lob && !this.queued.gesture.cross && sample(this.f,this.f.contact).y > 1.68;
+    }
+    const armTime = receiving ? .205 : .245;
+    const committed = a.side === -1 || this.queued;
+    const lead = a.side === 1 && this.queued ? this.queued.lead : 0;
+    a.drive = anticipate && !this.missed ? clamp(1 - (remaining-lead)/armTime,0,committed?1:.55) : 0;
   }
   step(dt) {
     var _this$queued;

@@ -76,6 +76,37 @@ export function measure(lm, hand = 1, aspect = 4 / 3) {
     raise: (cy - w.y) / aspect / width
   };
 }
+// Coordinates increase to the right and upwards. A straight diagonal
+// has zero deviation from its chord, unlike a curved cross-court stroke.
+export function strokeIntent(path,min) {
+  const a=path[0], b=path[path.length-1], dx=b.x-a.x, dy=b.y-a.y;
+  const lift=dy>=min && dy>Math.abs(dx)*1.15;
+  const len=Math.hypot(dx,dy);
+  let bend=0;
+  if(!lift && Math.abs(dx)>=min){
+    for(const p of path){
+      const u=(p.x-a.x)/dx;
+      if(u>.12 && u<.88) bend=Math.max(bend,Math.abs(p.y-a.y-u*dy)*Math.abs(dx)/len);
+    }
+  }
+  const cross=bend>Math.max(min*.28,len*.16);
+  return {lift,cross,dir:lift && Math.abs(dx)<dy*.55?0:Math.sign(dx)};
+}
+
+// Arm immediately. Samples arriving before contact can refine the same shot.
+function track(reader,gesture,path,min,ms){
+  reader.pending={gesture,path,min,until:ms+175};
+  refine(reader,null,ms);
+  return gesture;
+}
+function refine(reader,p,ms){
+  const t=reader.pending;
+  if(!t || ms>t.until){reader.pending=null;return}
+  if(p)t.path.push(p);
+  const intent=strokeIntent(t.path,t.min);
+  if(intent.lift || intent.cross || t.gesture.lift || t.gesture.cross) Object.assign(t.gesture,intent);
+}
+
 export class SwingReader {
   constructor() {
     this.scale = 0;
@@ -83,7 +114,7 @@ export class SwingReader {
     this.reset();
   }
   reset() {
-    this.queue = [];
+    this.queue = []; this.pending = null;
     this.idle = true;
     this.last = -1e5;
     this.previous = null;
@@ -91,12 +122,12 @@ export class SwingReader {
   }
   read(m, ms, compact = false) {
     if (!m) {
-      this.queue = [];
+      this.queue = []; this.pending = null;
       this.previous = null;
       return;
     }
     if (!this.previous || ms - this.previous.t > 340) {
-      this.queue = [];
+      this.queue = []; this.pending = null;
       this.previous = null;
       this.scale = m.width;
     }
@@ -123,6 +154,7 @@ export class SwingReader {
     if (!prev) return;
     const speed = Math.hypot(p.x - prev.x, p.y - prev.y) * 1000 / Math.max(ms - prev.t, 20);
     if (!this.idle) {
+      refine(this,p,ms);
       if (speed > 1.85) this.slowAt = ms;
       if (ms - this.last > 450 && ms - this.slowAt > 85) {
         this.idle = true;
@@ -147,13 +179,12 @@ export class SwingReader {
     this.last = this.slowAt = ms;
     const dir = Math.abs(dx) > Math.max(.27, Math.abs(dy) * .59) ? Math.sign(dx) : 0;
     const speedArm = Math.hypot(dx, dy, dz * .35) / dt;
-    return {
+    return track(this,{
       dir,
       power: clamp(.16 + (speedArm - 1.8) * .097, .16, 1),
       range: Math.hypot(dx, dy),
-      side: Math.abs(start.x) > .31 ? Math.sign(start.x) : -dir,
-      lift: dy > Math.abs(dx) * 1.18 && dy > .48
-    };
+      side: Math.abs(start.x) > .31 ? Math.sign(start.x) : -dir
+    },this.queue.slice(),threshold,ms);
   }
 }
 
@@ -202,6 +233,7 @@ export class FrameMotion {
     const area = count / (w * h);
     this.activity = Math.min(1, area / .055);
     if (gap > 380 || area > .39) {
+      this.pending=null;
       this.first = null;
       this.activity = 0;
       return;
@@ -212,7 +244,10 @@ export class FrameMotion {
     }
     const x = 1 - sx / (count * w),
       y = sy / (count * h);
+    const point={x,y:-y};
+    refine(this,point,now);
     if (!this.first || now - this.first.t > 290) {
+      this.path=[point];
       this.first = {
         x,
         y,
@@ -220,6 +255,7 @@ export class FrameMotion {
       };
       return;
     }
+    this.path.push(point);
     const dx = x - this.first.x,
       dy = y - this.first.y;
     if (now - this.first.t < 38 || now - this.last < 550) return;
@@ -228,11 +264,11 @@ export class FrameMotion {
     const origin = this.first.x - .5;
     this.first = null;
     this.last = now;
-    return {
+    return track(this,{
       dir: Math.abs(dx) > Math.max(.026, Math.abs(dy) * .65) ? Math.sign(dx) : 0,
       side: Math.abs(origin) > .085 ? Math.sign(origin) : -Math.sign(dx),
       lift: -dy > Math.max(.055, Math.abs(dx) * 1.25),
       power: clamp(.12 + rate * .4 + Math.min(.16, area * 1.7), .16, 1)
-    };
+    },this.path.slice(),.055,now);
   }
 }
