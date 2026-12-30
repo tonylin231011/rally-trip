@@ -91,6 +91,14 @@ camera.onStatus = t => {
   const el = $('calinfo');
   if (el) el.textContent = t;
 };
+camera.onPrompt = stage => {
+  const box=$('cameraHelp');
+  if(!box)return;
+  box.hidden=stage==='stream';
+  if(!box.hidden)box.innerHTML=stage==='play'
+    ? buttons(button('playVideo','点击开启摄像头画面','primary','camera'))
+    : '<p>没有弹窗？请检查安卓设置中浏览器的相机权限，以及地址栏里本站的摄像头权限。返回后可继续等待。</p>'+buttons(button('basicCamera','试用默认镜头','primary','camera'));
+};
 const directLabel = () => matchMedia('(pointer:coarse)').matches ? '改用触屏游玩' : '改用按键';
 const replay = new Replay();
 let freeze = false,
@@ -296,8 +304,11 @@ function cameraError(text) {
     toast('摄像头已断开，可继续用按键游玩');
     return;
   }
-  modal('cameraError', title('CAMERA', '摄像头未连接') + '<p id="deviceError"></p>' + (text.includes('模型') || text.includes('识别') ? buttons(button('simple', '免校准开打', 'primary', 'camera')) : '') + buttons(menuCalibration ? button('home', '返回选场', 'secondary', 'home') : button('direct', directLabel(), 'primary', 'key'), button('motion', '重新连接摄像头', 'secondary', 'camera')));
-  setText('deviceError', text);
+  const simple=camera.requestedSimple;
+  const retry=simple?button('basicCamera','默认镜头重试','primary','camera'):button('motion','重新连接摄像头','secondary','camera');
+  const alternative=simple?button('simple','重试前置镜头','secondary','retry'):button('simple','免校准开打','primary','camera');
+  modal('cameraError', title('CAMERA', text.includes('权限')?'需要相机权限':'摄像头未连接')+'<p id="deviceError"></p>'+buttons(retry,alternative)+buttons(menuCalibration?button('home','返回选场','secondary','home'):button('direct',directLabel(),'secondary','key')));
+  setText('deviceError', text.includes('权限')?'未获得摄像头权限。请在安卓「设置 → 应用 → 当前浏览器 → 权限」允许相机，再在浏览器地址栏的「网站设置」允许摄像头。':text);
 }
 function calibrate(forMenu = false) {
   menuCalibration = forMenu;
@@ -313,11 +324,11 @@ function calibrate(forMenu = false) {
   camera.hand = opts.hand;
   camera.start();
 }
-function simpleStart() {
+function simpleStart(basic=false) {
   reconnect = screen === 'play';
   menuCalibration = false;
-  modal('cal', title('MOTION', '免校准开打') + '<h3 id="calinfo">正在连接摄像头…</h3><p>允许摄像头后直接开始。保持镜头稳定，绿圈亮时在胸前横向挥手。仅本机处理。</p>' + buttons(button('direct', directLabel(), 'secondary', 'key')));
-  if (!camera.useSimple()) camera.start(true);
+  modal('cal', title('MOTION', '免校准开打') + '<h3 id="calinfo">正在连接摄像头…</h3><p>允许摄像头后直接开始。保持镜头稳定，绿圈亮时在胸前横向挥手。仅本机处理。</p><div id="cameraHelp" hidden></div>' + buttons(button('direct', directLabel(), 'secondary', 'key')));
+  if (basic || !camera.useSimple()) camera.start(true,basic);
 }
 function onPose({
   lm,
@@ -602,6 +613,8 @@ function resume(replay = false) {
   freeze = false;
   handPauseAt = 0;
   layout();
+  hud();
+  arena.render(match,0,opts);
 }
 function lost() {
   cameraLock = true;
@@ -819,8 +832,12 @@ function hud() {
   const myToss = m.phase === 'toss' && m.server === 1;
   if (wait > 0) {
     setHTML('callout', '<strong>' + Math.ceil(wait) + '</strong><small>' + (handFree ? camera.simple ? '绿圈亮时，在胸前横向挥手' : '空手挥拍　·　自动跑位' : touch ? '点击左、中、右区域击球' : '←　空格　→　控制线路') + '</small>');
+  } else if (m.phase==='point'||m.phase==='fault'){
+    const remaining=Math.max(1,Math.ceil((m.practice?1.12:1.72)-m.t));
+    tip=(m.phase==='fault'?'重新发球':'自动继续')+' · '+remaining+' 秒'+(touch?'　轻触跳过':'');
   } else if (m.ready) {
-    tip = handFree ? '准备自动抛球' : touch ? '轻触屏幕抛球' : '按空格或点击抛球';
+    tip = handFree ? '准备自动抛球' : touch ? '轮到你发球 · 轻触屏幕抛球' : '按空格或点击抛球';
+    if(touch&&m.t>1.2)setHTML('callout','<strong>轮到你发球</strong><small>轻触球场任意位置抛球</small>');
   } else if ((m.incoming || myToss) && !m.missed) {
     var _m$f, _m$f2;
     if (m.queued) tip = '已挥拍';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
@@ -845,6 +862,24 @@ function layout() {
   if (screen !== 'home') arena === null || arena === void 0 || arena.resize();
 }
 function tick(now) {
+  // Keep the next frame alive if a browser throws while painting this one.
+  requestAnimationFrame(tick);
+  try { updateFrame(now); }
+  catch(error){
+    console.error(error);
+    if(screen==='play'&&match&&arena&&!panel){
+      if(!opts.still){
+        opts.still=true;
+        arena.clear();
+        toast('已关闭特效，比赛继续');
+      }else{
+        pause();
+        toast('画面中断，继续比赛可恢复');
+      }
+    }
+  }
+}
+function updateFrame(now) {
   const dt = clamp((now - previous) / 1000, 0, .10);
   previous = now;
   if (control === 'motion' && camera.active && panel !== 'cal') {
@@ -876,13 +911,11 @@ function tick(now) {
   if (screen === 'play' && arena && match && !panel && $('rotate').hidden) {
     if (control === 'motion' && !cameraLock && now - lastPose > 1450 && match.phase !== 'point') {
       lost();
-      requestAnimationFrame(tick);
       return;
     }
     freeze = control === 'motion' && now - lastPose > 480 && ['toss', 'flight'].includes(match.phase);
     if (freeze) {
       setText('live', '请保持入镜');
-      requestAnimationFrame(tick);
       return;
     }
     if (wait > 0) wait -= dt;else {
@@ -911,7 +944,6 @@ function tick(now) {
       }
     }
   }
-  requestAnimationFrame(tick);
 }
 requestAnimationFrame(tick);
 function action(a) {
@@ -972,6 +1004,12 @@ function action(a) {
       break;
     case 'motion':
       calibrate(panel === 'cameraError' && menuCalibration);
+      break;
+    case 'basicCamera':
+      simpleStart(true);
+      break;
+    case 'playVideo':
+      camera.playVideo();
       break;
     case 'simple':
       simpleStart();
@@ -1129,6 +1167,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
   clearPointer();
   if (panel === 'cal') {
+    if(camera.opening)return;
     back();
     return;
   }

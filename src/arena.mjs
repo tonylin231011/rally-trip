@@ -487,11 +487,13 @@ export class Arena {
       this.renderer.setSize(this.w, this.h, false);
     }
     const d = Math.min(window.devicePixelRatio || 1, 2, (globalThis.RALLY_TOUCH ? 1440 : 2130) / Math.max(this.w,this.h));
-    this.fx.width = Math.round(this.w * d);
-    this.fx.height = Math.round(this.h * d);
+    const fw=Math.round(this.w*d), fh=Math.round(this.h*d);
+    if(this.fx.width!==fw)this.fx.width=fw;
+    if(this.fx.height!==fh)this.fx.height=fh;
     this.ctx.setTransform(d, 0, 0, d, 0, 0);
     if(globalThis.RALLY_TOUCH){
-      this.canvas.width=this.fx.width;this.canvas.height=this.fx.height;
+      if(this.canvas.width!==fw)this.canvas.width=fw;
+      if(this.canvas.height!==fh)this.canvas.height=fh;
       this.cam.aspect=clamp(this.w/this.h,1.69,2.4);
       this.paintPlate();return;
     }
@@ -591,7 +593,7 @@ export class Arena {
       const side = a.side,
         img = this.actors[side === 1 ? 0 : 1],
         flip = side === 1 ? m.opt.hand : 1;
-      if (!img.complete || !img.naturalWidth) {
+      if (img.failed || !img.complete || !img.naturalWidth) {
         const [px, py] = this.project(a.x, 0, a.z),
           [pxx] = this.project(a.x + 1, 0, a.z);
         this.drawSilhouette(c, px, py, pxx - px, (py - this.project(a.x, 2, a.z)[1]) / 1.91, side, flip);
@@ -688,7 +690,20 @@ export class Arena {
       ctx: c
     } = this;
     c.clearRect(0, 0, w, h);
-    if (globalThis.RALLY_TOUCH || this.lite) this.drawActors(m);else {
+    if (globalThis.RALLY_TOUCH || this.lite) {
+      c.save();
+      try {this.drawActors(m)}
+      catch(error){
+        c.restore();
+        this.fx.width=this.fx.width;
+        const d=this.fx.width/w;
+        c.setTransform(d,0,0,d,0,0);
+        for(const img of this.actors)img.failed=true;
+        this.drawActors(m);
+        console.warn('Player image unavailable',error);
+      }
+      c.restore();
+    }else {
       const ratio = w / h;
       const zoom = settings.still ? 0 : this.kick;
       this.kick *= Math.exp(-dt * 14);
@@ -746,8 +761,10 @@ export class Arena {
       if (celebration) {
         const f = m.t / 1.72;
         const g = c.createLinearGradient(0, 0, 0, base);
-        g.addColorStop(0, this.theme.spark + '6a');
-        g.addColorStop(1, this.theme.spark + '00');
+        const rgb=parseInt(this.theme.spark.slice(1),16);
+        const tint='rgba('+(rgb>>16)+','+((rgb>>8)&255)+','+(rgb&255)+',';
+        g.addColorStop(0,tint+'.416)');
+        g.addColorStop(1,tint+'0)');
         c.globalAlpha = Math.max(0, sin(pi * f));
         c.fillStyle = g;
         c.fillRect(0, 0, w, base);

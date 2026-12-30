@@ -1,13 +1,5 @@
 /* 已转译至 ES2017 兼容旧平板浏览器；改代码时勿用 ?. ?? ??= ||= .at() 等新语法/API，或改后重新转译 */
 import { SwingReader, measure, FrameMotion } from './motion.mjs';
-function stepTimeout(promise, ms, step) {
-  return Promise.race([promise, new Promise((_, reject) => setTimeout(() => {
-    const e = new Error(step + '超时');
-    e.name = 'TimeoutError';
-    e.step = step;
-    reject(e);
-  }, ms))]);
-}
 function requestStream(constraints) {
   if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return navigator.mediaDevices.getUserMedia(constraints);
   const legacy = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
@@ -32,6 +24,11 @@ export class Camera {
   stop() {
     var _this$stream, _this$worker;
     this.id++;
+    this.opening = false;
+    clearTimeout(this.hint);
+    clearTimeout(this.playCheck);
+    if(this.cancelWait)this.cancelWait();
+    this.cancelWait=null;
     this.reader.reset();
     this.active = false;
     this.busy = false;
@@ -53,7 +50,10 @@ export class Camera {
     (_this$stream2 = this.stream) === null || _this$stream2 === void 0 || _this$stream2.getVideoTracks().forEach(t => {
       t.enabled = !hold;
     });
-    if (!hold) this.frameAt = performance.now();
+    if (!hold) {
+      this.frameAt = performance.now();
+      if(this.stream && this.video.paused)this.playVideo();
+    }
   }
   useSimple() {
     var _this$stream3, _this$worker2;
@@ -71,7 +71,7 @@ export class Camera {
     this.surface = canvas.getContext('2d', {
       willReadFrequently: true
     });
-    this.simple = this.active = true;
+    this.requestedSimple = this.simple = this.active = true;
     this.previousFrame = -1;
     this.latency = 0;
     const session = this.id;
@@ -89,8 +89,17 @@ export class Camera {
     this.capture(this.id);
     return true;
   }
-  async start(simple = false) {
+  playVideo(){
+    const video=this.video;
+    video.muted=true;
+    video.playsInline=true;
+    const playback=video.play();
+    if(playback&&playback.catch)playback.catch(()=>{});
+  }
+  async start(simple = false, basic = false) {
     this.stop();
+    this.requestedSimple=simple;
+    this.opening=true;
     const id = this.id;
     const status = t => {
       if (id === this.id && this.onStatus) this.onStatus(t);
@@ -100,30 +109,49 @@ export class Camera {
       this.stop();
       this.onError(message);
     };
-    if (!hasCameraApi()) return fail('此浏览器不支持摄像头接口（mediaDevices 不存在）。请改用触屏游玩，或换 Chrome 打开。');
+    if(window.isSecureContext===false)return fail('请用 Chrome 打开游戏的 HTTPS 网址，当前页面无法申请摄像头。');
+    const policy=document.permissionsPolicy||document.featurePolicy;
+    if(policy&&policy.allowsFeature&&!policy.allowsFeature('camera'))return fail('当前页面禁止调用摄像头。请在 Chrome 独立标签页打开游戏。');
+    if (!hasCameraApi()) return fail('此浏览器没有提供摄像头接口。请用 Chrome 打开游戏网址。');
     try {
-      status('正在申请摄像头权限…请在弹窗中允许');
+      status('正在连接摄像头 · 请在弹窗中允许');
+      const ask=async video=>{
+        // Request directly from the tap. A permission prompt may remain open
+        // across an Android activity switch. Only cancellation ends the wait.
+        const pending=requestStream({audio:false,video});
+        const stream=await pending;
+        if(id!==this.id){stream.getTracks().forEach(t=>t.stop());return null}
+        return stream;
+      };
+      const prompt=()=>{
+        if(id!==this.id||this.stream)return;
+        status('仍在等待浏览器响应 · 未弹窗可试默认镜头');
+        if(this.onPrompt)this.onPrompt('pending');
+        if(navigator.permissions&&navigator.permissions.query)
+          navigator.permissions.query({name:'camera'}).then(p=>{
+            if(id!==this.id||this.stream)return;
+            if(p.state==='denied')return fail('未获得摄像头权限。请在安卓应用权限和浏览器的网站设置中允许相机。');
+            if(p.state==='granted')status('网站权限已允许 · 等待系统打开镜头');
+          }).catch(()=>{});
+      };
+      this.hint=setTimeout(prompt,4500);
       let stream;
       try {
-        stream = await stepTimeout(requestStream({
-          audio: false,
-          video: {
-            facingMode: 'user',
-            width: { ideal: 640 },
-            height: { ideal: 480 },
-            frameRate: { ideal: 30 }
-          }
-        }), 15000, '申请摄像头权限');
+        const video=basic?true:globalThis.RALLY_TOUCH?{facingMode:{ideal:'user'}}:
+          {facingMode:'user',width:{ideal:640},height:{ideal:480},frameRate:{ideal:30}};
+        stream=await ask(video);
       } catch (e) {
-        if (e.name === 'OverconstrainedError' || e.name === 'ConstraintNotSatisfiedError' || e.name === 'TypeError') {
-          stream = await stepTimeout(requestStream({ audio: false, video: true }), 15000, '申请摄像头权限');
-        } else throw e;
+        if(id!==this.id)return;
+        if(!basic&&['OverconstrainedError','ConstraintNotSatisfiedError','NotFoundError','TypeError','NotReadableError','AbortError'].includes(e.name)){
+          status('前置镜头没有就绪 · 正在尝试默认镜头');
+          stream=await ask(true);
+        }else throw e;
       }
-      if (id !== this.id) {
-        stream.getTracks().forEach(t => t.stop());
-        return;
-      }
+      if(!stream)return;
+      if(id===this.id)clearTimeout(this.hint);
+      if(id!==this.id){stream.getTracks().forEach(t=>t.stop());return}
       this.stream = stream;
+      if(this.onPrompt)this.onPrompt('stream');
       status('已拿到摄像头，正在打开画面…');
       try {
         this.video.srcObject = stream;
@@ -135,16 +163,25 @@ export class Camera {
       }
       if (document.hidden) this.suspend(true);
       stream.getVideoTracks()[0].onended = () => fail('摄像头已断开，请重新连接。');
-      const playPromise = this.video.play();
-      if (playPromise && playPromise.catch) playPromise.catch(() => {});
-      await stepTimeout(new Promise(resolve => {
-        const check = () => {
-          if (this.video.readyState >= 2 && this.video.videoWidth > 0) resolve();
-          else if (id === this.id) setTimeout(check, 150);
+      this.playVideo();
+      await new Promise((resolve,reject)=>{
+        this.cancelWait=resolve;
+        let elapsed=0;
+        const check=()=>{
+          if(id!==this.id)return resolve();
+          if(!document.hidden){
+            if(this.video.readyState>=2&&this.video.videoWidth>0&&!this.video.paused)return resolve();
+            elapsed+=150;
+            if(elapsed===3000&&this.onPrompt)this.onPrompt('play');
+            if(elapsed>=15000)return reject(new Error('镜头已授权，但没有送来画面。请关闭其他占用相机的应用，再试默认镜头。'));
+          }
+          this.playCheck=setTimeout(check,150);
         };
         check();
-      }), 10000, '打开摄像头画面');
-      if (id !== this.id) return;
+      });
+      if(id!==this.id)return;
+      this.cancelWait=null;
+      this.opening=false;
       if (simple || typeof createImageBitmap !== 'function') {
         if (this.useSimple()) return;
         return fail('摄像头画面未就绪，免校准模式启动失败。请改用触屏游玩。');

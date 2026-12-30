@@ -75,7 +75,7 @@
  <div id="veil" hidden><section id="dialog" role="dialog" aria-modal="true"></section></div>
  <div id="cursor" hidden></div>
  <div id="toast" hidden role="status"></div>
- <video id="camera" autoplay playsinline muted hidden></video>
+ <video id="camera" autoplay playsinline muted aria-hidden="true" style="position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none"></video>
  <div id="rotate" hidden><i data-icon="rotate"></i>请横屏游玩</div>
 </main>
 <script>
@@ -154,7 +154,7 @@
  var covers=document.querySelectorAll('[data-cover]');
  for(var i=0;i<covers.length;i++)covers[i].src=touch?'assets/mobile/hero'+i+'.jpg':'assets/hero'+i+'.png';
  var script=document.createElement('script');
- script.src='src/'+(touch?'tablet':'bundle')+'.js?v=121';
+ script.src='src/'+(touch?'tablet':'bundle')+'.js?v=122';
  script.onerror=window.__rallyBootFail;
  document.body.appendChild(script);
 })();
