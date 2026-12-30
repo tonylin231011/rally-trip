@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Match,seeded,flight,legal,sample,BASE,BOX,SIDE,R,inZone,practiceFeedback} from '../src/match.mjs';
+import {Match,tossHand,serveBall,seeded,flight,legal,sample,BASE,BOX,SIDE,R,inZone,practiceFeedback} from '../src/match.mjs';
 import {strokeIntent,measure,SwingReader,HandPointer,FrameMotion} from '../src/motion.mjs';
 import {Replay} from '../src/replay.mjs';
 
@@ -348,4 +348,39 @@ test('simple camera distinguishes a backhand with upward travel from a lob',()=>
   assert.equal(swing(7,9).lift,false);
   assert.equal(swing(1,9).lift,true);
   assert.ok(swing(10,3).power>swing(5,2).power);
+});
+
+test('serve carries the ball with the free hand then crosses to the racket',()=>{
+  for(const hand of [-1,1]){
+    const m=new Match({hand,motion:true});m.toss();
+    for(const t of [0,.17,.34]){
+      const b=serveBall(m.p,t),free=tossHand(t/.51);
+      close(b.x,m.p.x+hand*free.x);close(b.y,free.y+.1);
+    }
+    assert.ok(serveBall(m.p,.76).y>2.58);
+    m.update(.84);m.swing(0,.95,{side:-hand});m.update(.16);
+    assert.equal(m.hitter,1);assert.equal(m.p.swingSide,hand);
+    close(m.f.from.y,2.33);close(m.f.from.x,m.p.x+.55*hand);
+    assert.ok(m.contactHold>0);
+    m.update(.08);assert.ok(m.ball.z<m.f.from.z);
+  }
+});
+test('an overhead downward stroke works after a preparation swing',()=>{
+  const reader=new SwingReader();reader.overhead=true;
+  const arm=y=>({x:.42,y,width:1,z:0,elbow:.25});
+  reader.read(arm(.2),0);assert.ok(reader.read(arm(1.3),90));
+  reader.rearm();assert.ok(reader.read(arm(.4),190));
+  reader.reset();reader.read(arm(1.3),0);
+  assert.equal(reader.read(arm(.4),90),undefined);
+});
+test('a camera swing can switch sides early and plant at the backhand contact',()=>{
+  const m=new Match({motion:true},()=>{},seeded(125));
+  m.ball={x:0,y:1.32,z:-11.6};m.strike(-1,0,8.8,1.25,false,.7);
+  while(m.left>.35)m.update(.001);
+  const gesture={range:1,power:.85,side:1};
+  m.swing(1,.85,gesture);gesture.side=-1;
+  while(m.queued)m.update(.001);
+  assert.equal(m.p.swingSide,-1);assert.match(m.p.shot,/反手/);
+  assert.ok(Math.abs(m.f.from.x-m.p.x+1.15)<.1);
+  assert.equal(m.stats.hits,1);
 });

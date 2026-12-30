@@ -39,7 +39,7 @@ const launch=require('./browser.cjs'),fs=require('fs'),path=require('path');
        if(a.serve)m.phase='toss';
        a.sideHit=kind%2?-side:side;
        a.swingSide=a.sideHit;
-       if(f<7){a.wind=Math.min(1,(f+1)/4);a.drive=Math.max(0,(f-3)/4)}
+       if(f<7){a.wind=Math.min(1,a.serve?f/3:(f+1)/4);a.drive=Math.max(0,(f-3)/4)}
        else a.hitAge=(f-7)*.043;
      }else if(index>=92){
        m.phase='point';m.winner=side;m.t=.18+(index-92)*.06;

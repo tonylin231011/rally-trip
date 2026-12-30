@@ -1,6 +1,6 @@
 /* 已转译至 ES2017 兼容旧平板浏览器；改代码时勿用 ?. ?? ??= ||= .at() 等新语法/API，或改后重新转译 */
 import * as T from '../vendor/three.module.min.js';
-import { clamp } from './match.mjs';
+import { clamp, tossHand } from './match.mjs';
 const V = (...a) => new T.Vector3(...a),
   tau = Math.PI * 2,
   up = V(0, 1, 0);
@@ -338,7 +338,7 @@ export class Player {
       const wrist = V(s * (.234 + .098 * run), y + .164 + .055 * sin(phase) * run, -.47 + .17 * run * sin(phase));
       const ht=clamp(swing?a.hitHeight:match.intercept?.y||1,.65,1.45);
       const target=serve?V(.38,1.77,-.27):V(hit*(block?.46:.55),ht+(lob?-.095:0),block?-.51:-.38);
-      const take=serve?V(.47,1.43,.29):V(hit*.52,y+(block?.46:.28),block?-.24:.22);
+      const take=serve?V(.54,1.38,.23):V(hit*.52,y+(block?.46:.28),block?-.24:.22);
       const finish=serve?V(-.36,y+.10,-.39):block?V(.25*hit,y+.48,-.56):lob?V(.05*hit,1.55,-.51):V(-hit*.31,y+.65,-.41);
       const arc=sin(PI*drive);
       const through=sin(PI*clamp(age/.20,0,1))*(swing?1:0);
@@ -350,20 +350,29 @@ export class Player {
       if(s===1){
         wrist.copy(handPath);
         const aim=V(.54,.77,-.32);
-        const back=serve?V(-.18,-.74,.78):block?V(.63*hit,.71,-.15):V(.72*hit,.53,.68);
+        const back=serve?V(.36,.89,.34):block?V(.63*hit,.71,-.15):V(.72*hit,.53,.68);
         const impact=serve?V(.28,.93,-.28):V(.94*hit,lob?.16:.03,-.14);
         const end=serve?V(-.78,-.46,.32):block?V(.56*hit,.56,-.6):lob?V(-.38*hit,.95,-.08):V(-.58*hit,.65,.54);
         aim.lerp(back,wind).lerp(impact,reach);
-        aim.z+=.57*arc;aim.y-=arc*(serve?.13:block?0:.58);
+        if(serve){
+          // Trophy pose, racket drop behind the shoulder, then extension.
+          const drop=V(.12,-.91,.54);
+          aim.lerp(drop,Math.sin(PI*Math.pow(drive,.68)));
+          handPath.x+=.12*arc;
+          wrist.copy(handPath);
+        }else{
+          aim.z+=.57*arc;aim.y-=arc*(block?0:.58);
+        }
         if(swing)aim.copy(impact).lerp(end,ease(age/(block?.105:.20))).lerp(V(.54,.77,-.32),ease((age-.265)/.30));
         aim.z-=through*.89;
         this.racket.position.copy(wrist);
         this.racket.quaternion.setFromUnitVectors(up,aim.normalize());
         this.racket.rotateY((lob?.38:.12)*hit*(wind+reach)-.4*follow);
       }else if(hit<0&&!serve){
-        wrist.lerp(handPath.clone().add(V(-.095,.032,.005)),clamp(wind+reach+follow*1.8,0,1));
+        wrist.lerp(handPath.clone().add(V(-.135,.028,-.015)),clamp(wind+reach+follow*1.8,0,1));
       }else{
-        wrist.lerp(serve?V(-.46,1.79,-.30):V(-.18,y+.48,-.57),wind);
+        if(serve && !swing) wrist.copy(tossHand(a.wind));
+        else wrist.lerp(V(-.18,y+.48,-.57),wind);
         wrist.lerp(V(-.26,y+.21,-.31),reach);
         wrist.lerp(V(-.45,y+.32,.17),follow);
       }

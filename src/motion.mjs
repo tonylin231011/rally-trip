@@ -124,8 +124,12 @@ function refine(reader,p,ms){
   const amplitude=clamp(range/unit/(frame?3.15:2.05),0,1);
   const speed=clamp(peak/unit/(frame?22:12),0,1);
   gesture.power=clamp(.09+.49*amplitude+.42*speed,.16,1);
-  gesture.range=range;
   const dy=b.y-a.y, dx=b.x-a.x;
+  gesture.range=range;
+  // A sweep through the body carries more information than the first
+  // patch of motion (often a moving shoulder in the wide camera view).
+  if(frame && Math.abs(dx)>.065 && Math.abs(dx)>Math.abs(dy)*.52)
+    gesture.side=-Math.sign(dx);
   // A rising drive is normal. Require sustained, nearly vertical travel for a lob.
   gesture.lift=upSteps>=2 && b.t-a.t>=80 && dy>unit*(frame?1.45:.92) && width<dy*.36 &&
     down<dy*.16 && rise-dy<dy*.1;
@@ -143,9 +147,15 @@ export class SwingReader {
   reset() {
     this.queue = []; this.pending = null;
     this.idle = true;
+    this.overhead=false;
     this.last = -1e5;
     this.previous = null;
     this.slowAt = 0;
+  }
+  rearm(){
+    this.idle=true;
+    this.pending=null;
+    this.queue=this.previous?[this.previous]:[];
   }
   read(m, ms, compact = false) {
     if (!m) {
@@ -200,8 +210,9 @@ export class SwingReader {
     const lateral = Math.abs(dx) > threshold && Math.abs(dx) / dt > (compact ? 1.84 : 2.42);
     const forward = dz > .34 && dy > threshold * .58 && dy / dt > 1.36;
     const high = dy > threshold * 1.25 && dy / dt > 2.75;
-    if (!(lateral || forward || high) || Math.abs(dx) > (dt > .14 && Math.abs(de) > .24 ? 3.65 : 2.65) || Math.abs(dy) > 2.55) return;
-    if (Math.abs(de) < .025 && Math.abs(dx) < threshold * 1.42 && !forward && !high) return;
+    const down = this.overhead && start.y>.38 && -dy>threshold && -dy/dt>2.2;
+    if (!(lateral || forward || high || down) || Math.abs(dx) > (dt > .14 && Math.abs(de) > .24 ? 3.65 : 2.65) || Math.abs(dy) > 2.55) return;
+    if (Math.abs(de) < .025 && Math.abs(dx) < threshold * 1.42 && !forward && !high && !down) return;
     this.idle = false;
     this.last = this.slowAt = ms;
     const dir = Math.abs(dx) > Math.max(.27, Math.abs(dy) * .59) ? Math.sign(dx) : 0;
@@ -224,6 +235,11 @@ export class FrameMotion {
     this.last = -Infinity;
     this.first = null;
     this.activity = 0;
+  }
+  rearm(){
+    this.last=-Infinity;
+    this.first=null;
+    this.pending=null;
   }
   read(pixels, now, compact = false) {
     const {
@@ -282,8 +298,8 @@ export class FrameMotion {
     this.path.push(point);
     const dx = x - this.first.x,
       dy = y - this.first.y;
-    if (now - this.first.t < 38 || now - this.last < 550) return;
-    if (Math.hypot(dx, dy) < .034 && area < (compact ? .012 : .021)) return;
+    if (now - this.first.t < 32 || now - this.last < 420) return;
+    if (Math.hypot(dx, dy) < .025 && area < (compact ? .010 : .016)) return;
     const origin = this.first.x - .5;
     this.first = null;
     this.last = now;

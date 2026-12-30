@@ -8,6 +8,17 @@ export const BASE = 11.885,
   R = .065;
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(n, hi));
 const toward = (x, y, d) => x + clamp(y - x, -d, d);
+// Local coordinates shared with the free hand of the serving rig.
+export function tossHand(load) {
+  return {x:-.42-.18*load,y:.99+.90*load,z:-.36};
+}
+export function serveBall(a,t){
+  const u=clamp((t-.34)/.65,0,1);
+  const palm=tossHand(clamp(t/.51,0,2/3));
+  return {x:a.x+a.sideHit*(palm.x+(.55-palm.x)*u),
+    y:palm.y+.10+.64*u+2.28*u*(1-u),
+    z:a.z+a.side*(palm.z-.08*u)};
+}
 export const ZONE = {
   x: 2.94,
   z: -9.15,
@@ -149,10 +160,10 @@ export class Match {
     return this.phase === 'toss' ? .99 - this.t : this.incoming ? this.f.contact - this.t : 99;
   }
   get window() {
-    return this.opt.motion ? .275 : this.opt.hard ? .16 : .215;
+    return this.opt.motion ? .365 : this.opt.hard ? .16 : .215;
   }
   get grace() {
-    return this.opt.motion ? .115 : .09;
+    return this.opt.motion ? .155 : .09;
   }
   get duel() {
     return !this.practice && !this.warp;
@@ -176,6 +187,7 @@ export class Match {
     this.ball = null;
     this.f = null;
     this.queued = null;
+    this.contactHold = 0;
     this.missed = false;
     this.rally = 0;
     this.lock = 0;
@@ -189,6 +201,7 @@ export class Match {
       a.z = a.side * 12.15;
       a.dx = a.dz = a.wind = a.drive = 0;
       a.hitAge = 10;
+      a.contact=null;
       a.swingRate = 1;
       a.serve = false;
       a.sideHit = a.side === 1 ? this.opt.hand : -1;
@@ -209,13 +222,9 @@ export class Match {
   toss() {
     this.enter('toss');
     const a = this.server === 1 ? this.p : this.cpu;
-    this.tossX = a.x + a.sideHit * .66;
-    this.ball = {
-      x: this.tossX,
-      z: a.z - a.side * .42,
-      y: 1.04
-    };
-    a.serve = true;
+    a.sideHit=a.side===1?this.opt.hand:-1;
+    a.serve=true;
+    this.ball=serveBall(a,0);
     this.emit('toss');
   }
   swing(dir = 0, power = .75, gesture = {}) {
@@ -235,7 +244,7 @@ export class Match {
       return 'early';
     }
     if (left < -this.grace) return;
-    const side = gesture.side || this.p.sideHit;
+    const side = this.incoming ? gesture.side || this.p.sideHit : this.opt.hand;
     const lead = this.incoming ? clamp((left - .08) * .5, 0, .095) : 0;
     this.queued = {
       dir,
@@ -245,16 +254,24 @@ export class Match {
       gesture,
       lead
     };
-    if (this.incoming) this.p.sideHit = side;
+    if (this.incoming) this.prepareStroke(side,lead);
     this.p.wind = 1;
     if (left <= 0) this.humanHit();else this.emit('armed');
     return 'armed';
   }
+  prepareStroke(side,lead){
+    const dest=sample(this.f,this.f.contact-lead);
+    this.p.sideHit=side;
+    this.runTo.x=clamp(dest.x-side*(this.f.volley?1.04:1.14),-5.5,5.5);
+    this.runTo.z=dest.z+.46;
+  }
   humanHit() {
     const {
-      power: initialPower, at, side, gesture
+      power: initialPower, at, side: initialSide, gesture
     } = this.queued;
     const {lift,cross}=gesture;
+    const side=this.incoming ? gesture.side || initialSide : this.opt.hand;
+    this.p.sideHit=side;
     const power=Number.isFinite(gesture.power)?clamp(gesture.power,0,1):initialPower;
     const dir=gesture.dir == null ? this.queued.dir : clamp(gesture.dir,-1,1);
     this.queued = null;
@@ -271,7 +288,9 @@ export class Match {
     const lob = !serving && !!lift;
     const angle = !serving && !lob && !!cross;
     const smash = volley && !lob && !angle && this.ball.y > 1.68;
-    const error = at - .065;
+    // A camera marks the start of the forward swing. The racket reaches
+    // the contact zone later. Keyboard presses already describe contact.
+    const error = at - (this.opt.motion && gesture.range!=null ? .145 : .065);
     const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), 0, 1);
     const perfect = Math.abs(error) < .058;
     const q = (.12 + .88 * power) * (.67 + .33 * precision);
@@ -322,6 +341,14 @@ export class Match {
       result
     };
     this.perfect = perfect;
+    if(!serving){
+      // Plant the front foot at impact. Late strokes still have a reach limit.
+      const arm=smash?.55:volley&&!lob?1.06:1.15;
+      const lateral=smash?this.opt.hand:side;
+      this.p.x+=clamp(this.ball.x-lateral*arm-this.p.x,-.38,.38);
+      this.p.z+=clamp(this.ball.z+.46-this.p.z,-.38,.38);
+      this.p.dx=this.p.dz=0;
+    }
     this.p.overhead = !!smash;
     this.p.net = this.duel && !serving && !lob && !drop && (volley || this.p.z < 8.6 || q > .72 && Math.abs(x) > 2.25);
     this.p.shot = label;
@@ -406,6 +433,7 @@ export class Match {
     const a = side === 1 ? this.p : this.cpu,
       recv = side === 1 ? this.cpu : this.p;
     this.hitter = side;
+    this.contactHold=side===1 ? .028+.026*q : 0;
     a.lob = !!style.lob;
     a.volley = !!style.volley;
     a.overhead = !!style.smash;
@@ -414,6 +442,7 @@ export class Match {
     a.swingRate = .74 + .56*q;
     a.serve = serve;
     a.hitHeight = this.ball.y;
+    a.contact = {...this.ball};
     a.swingSide = a.sideHit;
     // Choose the minimum arc that clears the tape for a clean contact.
     const ratio = this.ball.z / (this.ball.z - z);
@@ -453,6 +482,7 @@ export class Match {
     this.intercept = sample(f, f.contact);
     const dest = this.intercept.x;
     recv.sideHit = Math.abs(dest - recv.x) < .48 ? side === 1 ? -1 : this.opt.hand : Math.sign(dest - recv.x);
+    if(recv.side===1 && Math.abs(dest)>.55)recv.sideHit=Math.sign(dest);
     this.runTo = {
       x: clamp(dest - recv.sideHit * 1.12, -4.6, 4.6),
       z: this.intercept.z + recv.side * .43
@@ -546,6 +576,10 @@ export class Match {
   }
   move(a, dt) {
     a.hitAge += dt * (a.swingRate || 1);
+    if(a.side===1 && this.incoming && this.queued){
+      const side=this.queued.gesture.side;
+      if(side && side!==a.sideHit)this.prepareStroke(side,this.queued.lead);
+    }
     const receiving = this.phase === 'flight' && a.side !== this.hitter;
     const approach = receiving && this.t > this.reaction;
     let x = a.x,
@@ -557,14 +591,20 @@ export class Match {
       x = a.net ? this.f.x * .36 : 0;
       z = a.side * (a.net ? 3.45 : 12.06);
     }
-    const vmax = a.side === 1 || this.warp ? 7.3 : this.opt.hard ? 3.94 : 3.47;
+    const vmax = a.side===1 && receiving && this.opt.motion ? 8.8 : a.side === 1 || this.warp ? 7.3 : this.opt.hard ? 3.94 : 3.47;
     const vel = a.net && !receiving ? a.side === 1 ? 6.9 : 5.45 : receiving ? vmax : a.side === 1 ? vmax * .6 : this.opt.hard ? 1.19 : .88;
     a.dx = toward(a.dx, clamp((x - a.x) * 9, -vel, vel), dt * 32);
     a.dz = toward(a.dz, clamp((z - a.z) * 8, -vel, vel), dt * 28);
+    if(receiving && a.side===1 && this.queued){
+      // Resolve the last adjustment steps against the new contact point.
+      const remaining=Math.max(dt,this.left-this.queued.lead);
+      a.dx=clamp((x-a.x)/remaining,-9,9);
+      a.dz=clamp((z-a.z)/remaining,-8,8);
+    }
     a.x += a.dx * dt;
     a.z += a.dz * dt;
     a.step += dt * Math.hypot(a.dx, a.dz) * 4.9;
-    const prepare = receiving ? clamp((this.t - this.f.contact + .61) * 2.5, 0, 1) : this.phase === 'toss' && a.side === this.server ? clamp(this.t * 1.55, 0, 1) : 0;
+    const prepare = receiving ? clamp((this.t - this.f.contact + .61) * 2.5, 0, 1) : this.phase === 'toss' && a.side === this.server ? clamp(this.t / .51, 0, 1) : 0;
     a.wind = toward(a.wind, this.missed ? 0 : prepare, dt * 6);
     const anticipate = receiving || this.phase === 'toss' && a.side === this.server;
     const remaining = receiving ? this.f.contact - this.t : .99 - this.t;
@@ -581,9 +621,17 @@ export class Match {
   step(dt) {
     var _this$queued;
     if (this.phase === 'end') return;
+    if(this.contactHold>0){
+      const held=Math.min(dt,this.contactHold);
+      this.contactHold-=held;
+      dt-=held;
+      if(dt<=0)return;
+    }
     if (this.opt.slow && this.phase === 'flight') dt *= .79;
     if (this.opt.motion && this.left < .35 && this.left > -this.grace && !this.missed && !this.queued) dt *= 1 - clamp(((this.opt.lag || 0) - 65) / 260, 0, .48);
     if (this.incoming && !this.missed && this.left < .14 && this.left > -this.grace) dt *= this.opt.hard ? .94 : .84;
+    if(this.opt.motion && !this.queued && !this.missed && this.left<.11 && this.left>-this.grace &&
+       (this.incoming || this.phase==='toss' && this.server===1))dt*=.72;
     const prev = this.t;
     this.clock += dt;
     this.t += dt;
@@ -606,8 +654,9 @@ export class Match {
       return;
     }
     if (this.phase === 'toss') {
-      const u = this.t > .99 && !this.missed ? .99 + .25 * (this.t - .99) : this.t;
-      this.ball.y = Math.max(R, 1.04 + 5.82 * u - 4.65 * u * u);
+      const server=this.server===1?this.p:this.cpu;
+      this.ball=serveBall(server,this.t);
+      if(this.missed) this.ball.y=Math.max(R,2.33-5*(this.t-.99));
       if (this.t >= .99) {
         if (this.server === -1) this.botHit(true);else if (this.queued) this.humanHit();else if (this.t > .99 + this.grace && !this.missed) {
           this.missed = true;

@@ -38,6 +38,10 @@ export class Effects{
       this.tick(195+v.q*212,81,.143,.7*p,0,x);
       this.tick(1220+1050*v.q,343,.085,.73*p,0,x,true);
       this.tick(658,310,.076,.18*p,.005,x);
+      if(v.side===1){
+        this.tick(246+58*v.q,138,.098,.39*p,0,x);
+        this.tick(2900,740,.027,.53*p,0,x,true);
+      }
       if(v.side===1 && v.q>.5){
         const force=(v.q-.5)*2;
         this.tick(172,68,.105,.46*force,0,x);
@@ -46,7 +50,8 @@ export class Effects{
       if(this.court!==1)this.tick(1050,120,.32,.113*p,this.court===0?.127:.071,-x,true);
     }
     if(k==='bounce'){this.tick(412,117,.131,.29,0,v.x);this.tick(1290,510,.06,.23,0,v.x,true)}
-    if(k==='early'||k==='armed')this.tick(564,2730,.155,.12,0,0,true);
+    if(k==='early')this.tick(564,2730,.155,.12,0,0,true);
+    if(k==='armed')this.tick(480,1460,.085,.058,0,0,true);
     if(k==='toss')this.tick(218,652,.16,.09);
     if(k==='click')this.tick(920,530,.078,.16);
     if(k==='swap'){this.tick(469,2300,.23,.16,0,0,true);this.tick(681,421,.123,.18,.04)}

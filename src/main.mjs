@@ -211,7 +211,7 @@ function settings() {
 }
 function help() {
   helpBack = panel;
-  modal('help', title('HOW TO PLAY', '第一拍，从这里开始') + '<div class="guide"><i>1</i><div><b>原地站好，角色自动追球</b><p>正对镜头，留足挥臂空间。「免校准开打」直接感应画面里的运动，请固定镜头、避开走动的人。「精准体感」举惯用手，向左、向右各试挥一次。</p></div>' + '<i>2</i><div><b>看球上的圆圈，变绿时挥拍</b><p>体感模式自动抛球。用惯用手从一侧向另一侧挥过身前，从持拍侧起挥打正手，从另一侧起挥打反手。快挥打深，轻挡放短。斜向上挥打正常回球，持续竖直上挑打高球，横向画弧打对角，触屏也能上划、画弧。白圈时击球最佳，橙圈偏晚。键盘按住 Shift 击球放短，↑ 挑高。</p></div>' + '<i>3</i><div><b>控制线路，调动对手</b><p>键盘按空格抛球，按 ←、空格、→ 直接回球。鼠标或触屏可点画面左、中、右区域。提前太多会出界，错过两次发球丢一分。</p></div>' + '<i>4</i><div><b>四种玩法</b><p>快速赛抢 5 分。环球赛每站抢 2 分，三站赢两站夺冠。练习场后六球瞄准发光圆。一球穿越共 12 球，每连回 2 球换景。按 Esc 或右上角按钮暂停，精准体感还可双手举过肩一秒暂停。</p></div></div>' + buttons(button('back', '知道了', 'primary', 'check')));
+  modal('help', title('HOW TO PLAY', '第一拍，从这里开始') + '<div class="guide"><i>1</i><div><b>原地站好，角色自动追球</b><p>正对镜头，留足挥臂空间。「免校准开打」直接感应画面里的运动，请固定镜头、避开走动的人。「精准体感」举惯用手，向左、向右各试挥一次。</p></div>' + '<i>2</i><div><b>看球上的圆圈，变绿时挥拍</b><p>体感模式自动抛球。用惯用手从一侧向另一侧挥过身前，右手持拍时，从右往左是正手，从左往右是反手。左手持拍时相反。发球等抛球后再挥。快挥打深，轻挡放短。斜向上挥打正常回球，持续竖直上挑打高球，横向画弧打对角，触屏也能上划、画弧。白圈时击球最佳，橙圈偏晚。键盘按住 Shift 击球放短，↑ 挑高。</p></div>' + '<i>3</i><div><b>控制线路，调动对手</b><p>键盘按空格抛球，按 ←、空格、→ 直接回球。鼠标或触屏可点画面左、中、右区域。提前太多会出界，错过两次发球丢一分。</p></div>' + '<i>4</i><div><b>四种玩法</b><p>快速赛抢 5 分。环球赛每站抢 2 分，三站赢两站夺冠。练习场后六球瞄准发光圆。一球穿越共 12 球，每连回 2 球换景。按 Esc 或右上角按钮暂停，精准体感还可双手举过肩一秒暂停。</p></div></div>' + buttons(button('back', '知道了', 'primary', 'check')));
 }
 function passport() {
   const stamps = courts.map((t, i) => {
@@ -361,7 +361,7 @@ function onPose({
     }
     if (screen !== 'play' || panel || !match || !$('rotate').hidden) return;
     $('live').style.setProperty('--motion', Math.round(activity * 100) + '%');
-    if (swing && wait <= 0 && match.left <= match.window + .08 && !match.missed) match.swing(swing.dir, swing.power, swing);else if (swing) camera.flow.last = -Infinity;
+    acceptSwing(swing,camera.flow);
     return;
   }
   if (panel === 'cal') {
@@ -466,10 +466,18 @@ function onPose({
     } else handPauseAt = 0;
   }
   if (screen === 'clip' && a) gesture(a, now);
-  if (screen === 'play' && a && swing && wait <= 0 && !handPauseAt && $('rotate').hidden) {
-    const result = match.swing(swing.dir, swing.power, swing);
-    if (!result && match.phase === 'setup') sfx.play('early');
+  if(screen==='play' && a && !handPauseAt) acceptSwing(swing,camera.reader);
+}
+// Preparation and recovery are not attempts. Do not let either consume
+// the sensor's cooldown for the next playable ball.
+function acceptSwing(swing,reader){
+  if(!swing || !match || match.queued || !$('rotate').hidden)return;
+  if(wait>0 || match.missed || match.left>match.window+.055 ||
+    !(match.incoming || match.phase==='toss' && match.server===1)){
+    reader.rearm();
+    return;
   }
+  match.swing(swing.dir,swing.power,swing);
 }
 function clearPointer() {
   gestureButton === null || gestureButton === void 0 || gestureButton.classList.remove('aimed');
@@ -649,6 +657,13 @@ function event(k, v) {
     arena === null || arena === void 0 || arena.clear();
     gradeUntil = 0;
     return;
+  }
+  if(control==='motion' && (k==='toss' || k==='hit')){
+    camera.reader.overhead=k==='toss' ? match.server===1 : v.side===-1 && match.p.overhead;
+    if(k==='toss'||v.side===-1){
+      camera.reader.rearm();
+      if(camera.flow)camera.flow.rearm();
+    }
   }
   sfx.play(k, v);
   arena.event(k, v, match);
@@ -856,10 +871,10 @@ function hud() {
     if(touch&&m.t>1.2)setHTML('callout','<strong>轮到你发球</strong><small>轻触球场任意位置抛球</small>');
   } else if ((m.incoming || myToss) && !m.missed) {
     var _m$f, _m$f2;
-    if (m.queued) tip = '已挥拍';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
+    if (m.queued) tip = myToss?'向上击球':m.p.sideHit===m.opt.hand?'正手 · 迎球':'反手 · 迎球';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
       hot = true;
       tip = handFree ? '挥拍！' : touch ? '击球！' : '击球！　←　空格　→';
-    } else if (myToss) tip = '等球下落';else if (m.left < .89 && opts.guide) tip = (_m$f = m.f) !== null && _m$f !== void 0 && _m$f.volley ? m.intercept.y > 1.68 ? '高球 · 准备扣杀' : '网前 · 准备截击' : (_m$f2 = m.f) !== null && _m$f2 !== void 0 && _m$f2.drop ? '短球 · 向前追' : '准备挥拍';
+    } else if (myToss) tip = m.t<.36?(m.opt.hand===1?'左手抛球':'右手抛球'):(m.opt.hand===1?'右手准备扣击':'左手准备扣击');else if (m.left < .89 && opts.guide) tip = (_m$f = m.f) !== null && _m$f !== void 0 && _m$f.volley ? m.intercept.y > 1.68 ? '高球 · 准备扣杀' : '网前 · 准备截击' : (_m$f2 = m.f) !== null && _m$f2 !== void 0 && _m$f2.drop ? '短球 · 向前追' : m.p.sideHit===m.opt.hand?'正手准备':'反手准备';
   }
   setText('instruction', tip);
   $('instruction').classList.toggle('hot', hot);

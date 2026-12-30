@@ -272,7 +272,7 @@ export class Arena {
           if (window.__rallyAssetError) window.__rallyAssetError('球员图片加载失败（athlete' + i + '.webp），已用简易球员代替。');
         };
         const url = media('athlete' + i + '.webp');
-        img.src = url.startsWith('assets/') ? url+'?v=130' : url;
+        img.src = url.startsWith('assets/') ? url+'?v=140' : url;
         return img;
       });
       this.plate = new Image();
@@ -606,13 +606,13 @@ export class Arena {
         sy = (y - this.project(a.x, 2, a.z)[1]) / 1.91;
       const victory = m.phase === 'point' && m.winner === side && m.t > .18 && m.t < .66;
       let tile = Math.floor(m.clock * 7) % 8;
-      if (victory) tile = 92 + Math.floor((m.t - .18) / .06);else if (a.hitAge < .555 || a.wind > .08) {
+      if (victory) tile = 92 + Math.floor((m.t - .18) / .06);else if (a.hitAge < .555 || a.wind > .08 || a.serve && m.phase==='toss') {
         const hitting = a.hitAge < .555;
         const dir = (hitting ? a.swingSide || a.sideHit : a.sideHit) * side * flip;
         const serve = a.overhead || a.serve && (m.phase === 'toss' || hitting);
         const base=serve?72:a.lob?100:a.volley?140:32;
         const frame=hitting?7+Math.min(12,Math.floor(a.hitAge/.043)):
-          a.drive>0?3+Math.min(4,Math.round(a.drive*4)):clamp(Math.ceil(a.wind*4)-1,0,3);
+          a.drive>0?3+Math.min(4,Math.round(a.drive*4)):serve?Math.round(a.wind*3):clamp(Math.ceil(a.wind*4)-1,0,3);
         tile=base+(!serve&&dir<0?20:0)+frame;
       } else if (Math.hypot(a.dx, a.dz) > .45) tile = 8 + (a.dx * flip > 0 ? 12 : 0) + Math.floor(a.step * 6 / pi) % 12;
       const tw=img.naturalWidth/12, th=img.naturalHeight/15;
@@ -628,6 +628,20 @@ export class Arena {
       c.globalAlpha = .18;
       c.drawImage(img, ax, ay, tw, th, -unit * 1.86, -sy * 2.84, unit * 3.72, sy * 3.10);
       c.restore();
+      // Align the baked string bed with the projected contact. The sprite
+      // camera is orthographic while this court is perspective.
+      if(a.contact && a.hitAge<.19){
+        const [cx,cy]=this.project(a.contact.x,a.contact.y,a.contact.z);
+        const high=a.serve||a.overhead;
+        const headX=high?.55*side*flip:(a.volley&&!a.lob?1.06:1.15)*a.swingSide;
+        const headY=high?2.33:1.04;
+        const depth=high?.44:a.volley&&!a.lob?.60:.47;
+        const tilt=side===1?.35:.16;
+        const fade=1-a.hitAge/.19;
+        const offset=(headY+side*depth*tilt)/Math.hypot(1,tilt);
+        c.translate(clamp(cx-x-unit*headX,-unit*.35,unit*.35)*fade,
+                    clamp(cy-y+sy*offset,-sy*.32,sy*.32)*fade);
+      }
       c.scale(flip, 1);
       c.drawImage(img, ax, ay, tw, th, -unit * 1.86, -sy * 2.84, unit * 3.72, sy * 3.10);
       c.restore();
