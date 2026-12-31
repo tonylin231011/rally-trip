@@ -62,7 +62,10 @@ export function flight(from, x, z, time, serve = false) {
     second: time + 2 * bounceV / g
   };
 }
-export function sample(f, t) {
+export function sample(f,t){
+  return f.sampler ? f.sampler(f,t) : baseSample(f,t);
+}
+export function baseSample(f, t) {
   if (t < f.time) return {
     x: f.from.x + f.vx * t,
     z: f.from.z + f.vz * t,
@@ -190,6 +193,7 @@ export class Match {
     this.t = 0;
   }
   restart() {
+    this.p.dive=this.p.live=null;
     this.checkpoint = {
       ...this.stats
     };
@@ -247,7 +251,7 @@ export class Match {
     }
     if (this.queued || this.missed || this.lock > 0 || !(this.incoming || this.phase === 'toss' && this.server === 1)) return;
     const left = this.left;
-    if (left > (this.assisted?this.inputLimit:this.window+.19)) {
+    if (left > (this.high||this.assisted?this.inputLimit:this.window+.19)) {
       if(this.assisted)return 'early';
       this.lock = .24;
       this.p.hitAge = 0;
@@ -257,7 +261,8 @@ export class Match {
     }
     if (left < -this.grace) return;
     const side = this.incoming ? gesture.side || this.p.sideHit : this.opt.hand;
-    const lead = this.incoming ? clamp((left - .08) * .5, 0, .095) : 0;
+    if(this.high)this.emit('swing',{side});
+    const lead = this.high ? clamp(left*.53,0,.039) : this.incoming ? clamp((left - .08) * .5, 0, .095) : 0;
     this.queued = {
       dir,
       power,
@@ -266,7 +271,7 @@ export class Match {
       gesture,
       lead
     };
-    if (this.incoming) this.prepareStroke(side,lead);
+    if (this.incoming && (!this.high || side===this.sideWanted)) this.prepareStroke(side,lead);
     if(this.phase!=='toss')this.p.wind = 1;
     if (left <= 0) this.humanHit();else this.emit('armed');
     return 'armed';
@@ -289,7 +294,7 @@ export class Match {
     this.queued = null;
     const serving = this.phase === 'toss',
       volley = !serving && this.f.volley;
-    if (!serving && this.duel && (Math.abs(this.ball.x - this.p.x) > 2.03 || Math.abs(this.ball.z - this.p.z) > 2.32)) {
+    if (!serving && (this.duel || this.high) && ((this.high && (side!==this.sideWanted || this.ball.y<.21 || this.ball.y>1.85)) || Math.abs(this.ball.x - this.p.x) > (this.p.dive?2.3:2.03) || Math.abs(this.ball.z - this.p.z) > 2.32)) {
       this.missed = true;
       this.stats.tries++;
       this.p.hitAge = 0;
@@ -302,10 +307,11 @@ export class Match {
     const smash = volley && !lob && !angle && this.ball.y > 1.68;
     // A camera marks the start of the forward swing. The racket reaches
     // the contact zone later. Keyboard presses already describe contact.
-    const error = at - (gesture.range != null ? this.sweetSpot : .065);
+    const error = at - (this.high || gesture.range != null ? this.sweetSpot : .065);
     const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), this.assisted ? .26 : 0, 1);
     const perfect = Math.abs(error) < .058;
-    const q = (.12 + .88 * power) * (.67 + .33 * precision);
+    const rim = !!this.high && Math.abs(error)>.12;
+    const q = (.12 + .88 * power) * (.67 + .33 * precision) * (rim?.53:1);
     this.stats.tries++;
     this.stats.hits++;
     if (perfect) this.stats.perfect++;
@@ -360,7 +366,7 @@ export class Match {
       // Plant the front foot at impact. Late strokes still have a reach limit.
       const arm=smash?.55:volley&&!lob?1.06:1.15;
       const lateral=smash?this.opt.hand:side;
-      this.p.x+=clamp(this.ball.x-lateral*arm-this.p.x,-.38,.38);
+      if(!this.p.dive)this.p.x+=clamp(this.ball.x-lateral*arm-this.p.x,-.38,.38);
       this.p.z+=clamp(this.ball.z+.46-this.p.z,-.38,.38);
       this.p.dx=this.p.dz=0;
     }
@@ -372,6 +378,7 @@ export class Match {
       lob,
       smash,
       volley,
+      rim,
       clean: precision > .18
     });
     this.emit('grade', {
@@ -454,6 +461,7 @@ export class Match {
     a.volley = !!style.volley;
     a.overhead = !!style.smash;
     recv.overhead = recv.lob = recv.volley = false;
+    if(this.opt.enhanced){a.force=q;a.rim=!!style.rim;a.live=null}
     a.hitAge = 0;
     a.swingRate = .74 + .56*q;
     a.serve = serve;
@@ -466,7 +474,7 @@ export class Match {
       const h = netHeight(this.ball.x + (x - this.ball.x) * ratio) + R + (style.drop ? .14 : .085);
       time = Math.max(time, Math.sqrt(Math.max(0, h - this.ball.y * (1 - ratio) - R * ratio) / (5.8 * ratio * (1 - ratio))));
     }
-    this.f = flight({
+    this.f = style.path || flight({
       ...this.ball
     }, x, z, time, serve);
     const path = this.f;
@@ -506,9 +514,11 @@ export class Match {
     this.reaction = side === 1 ? (this.opt.hard ? .15 : .29) + .12 * this.rand() : .1;
     this.rally++;
     this.stats.best = Math.max(this.stats.best, this.rally);
-    this.speed = Math.round(3.6 * Math.hypot(f.vx, f.vz));
+    this.speed = Math.round(3.6 * Math.hypot(f.vx, f.vz)*(1+(f.drag||0)));
     if (side === 1) this.stats.fast = Math.max(this.stats.fast, this.speed);
     this.emit('hit', {
+      stroke: this.opt.enhanced && side===1 && !serve ? a.swingSide : undefined,
+      save: !!a.dive, rim: !!style.rim,
       sweet: side===1 && this.perfect,
       side,
       q,
@@ -608,7 +618,7 @@ export class Match {
       x = a.net ? this.f.x * .36 : 0;
       z = a.side * (a.net ? 3.45 : 12.06);
     }
-    const vmax = a.side===1 && receiving && this.opt.motion ? 8.8 : a.side === 1 || this.warp ? 7.3 : this.opt.hard ? 3.94 : 3.47;
+    const vmax = a.side===1 && receiving && this.opt.motion ? 8.8 : a.side === 1 || this.warp ? 7.3 : receiving && this.f.drag ? (this.opt.hard?6.4:5.6) : this.opt.hard ? 3.94 : 3.47;
     const vel = a.net && !receiving ? a.side === 1 ? 6.9 : 5.45 : receiving ? vmax : a.side === 1 ? vmax * .6 : this.opt.hard ? 1.19 : .88;
     a.dx = toward(a.dx, clamp((x - a.x) * 9, -vel, vel), dt * 32);
     a.dz = toward(a.dz, clamp((z - a.z) * 8, -vel, vel), dt * 28);

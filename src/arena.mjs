@@ -777,7 +777,7 @@ export class Arena {
       cam.position.set(0, 4.41 + dist * .36 + enter * .75, 21.24 + dist + enter * 2.6 - zoom);
       cam.rotation.x = -.207 - enter * .046;
       cam.fov = 36 + Math.max(0, 1.25 - ratio) * 18;
-      if(m.lab && this.labView==='high')this.labCamera(zoom);
+      if((m.lab||m.opt.enhanced) && this.labView==='high')this.labCamera(zoom);
       else if(m.lab && settings.high!==false){
         const back=Math.max(0,1.62/ratio-1)*8;
         cam.position.set(0,7.15+back*.32,23.65+back-zoom);
@@ -851,7 +851,7 @@ export class Arena {
     if (settings.guide && m.incoming && m.f && m.t < m.f.time) {
       this.mark(m.f.x, m.f.z, .28 + .34 * (1 - m.t / m.f.time), .42, '#fbff91', .22);
     }
-    if(m.lab&&!this.lite&&!settings.still&&m.p.contact&&m.p.hitAge<.36){
+    if(!globalThis.RALLY_TOUCH&&(m.lab||m.opt.enhanced)&&!this.lite&&!settings.still&&m.p.contact&&m.p.hitAge<.36){
       // Use the string-bed centre of the rendered racket, not a fixed arc.
       const tip=this.p.racket.localToWorld(V(0,.604,0));
       const [x,y]=this.project(tip.x,tip.y,tip.z);
@@ -863,7 +863,7 @@ export class Arena {
         const t=i/path.length;
         c.globalAlpha=t*.54*(1-m.p.hitAge/.36);
         c.strokeStyle=m.p.force>.73?'#fff599':'#9cfaff';
-        c.lineWidth=(4+9*m.p.force)*scale*t;
+        c.lineWidth=(4+9*(m.p.force||0))*scale*t;
         c.beginPath();c.moveTo(path[i-1].x,path[i-1].y);c.lineTo(path[i].x,path[i].y);c.stroke();
       }
       c.restore();
@@ -949,24 +949,25 @@ export class Arena {
       [a, b] = this.project(x, .02, z);
     const c = this.ctx,
       scale = this.h / 780;
-    const r = clamp(this.project(x + (m.lab?.155:.105), y, z)[0] - u, (m.lab?8.6:6) * scale, (m.lab?17:15)*scale);
-    const palette=m.lab?[
+    const enhanced=m.lab||m.opt.enhanced;
+    const r = clamp(this.project(x + (enhanced?.155:.105), y, z)[0] - u, (enhanced?8.6:6) * scale, (enhanced?17:15)*scale);
+    const palette=enhanced?[
       ['#efff38','#ff6b26','#00d5e5'],['#5effce','#167cff','#ffec31'],
       ['#ff5484','#ffd527','#703dff'],['#40e7ff','#a442ff','#eaff37']
-    ][(m.count+3)%4]:null;
+    ][((m.count||1)+3)%4]:null;
     c.fillStyle = 'rgba(3,9,33,' + clamp(.55 - y * .09, .24, .5) + ')';
     c.beginPath();
     c.ellipse(a, b, r * 1.13, r * .41, 0, 0, tau);
     c.fill();
-    const bounceAge=m.lab?m.t-m.f.time:1;
-    if(m.lab&&!settings.still&&bounceAge>=0&&bounceAge<.26){
+    const bounceAge=enhanced&&m.f?m.t-m.f.time:1;
+    if(enhanced&&!settings.still&&bounceAge>=0&&bounceAge<.26){
       const [bx,by]=this.project(m.f.x,.025,m.f.z),p=bounceAge/.26;
       const size=r*(1+Math.sqrt(p)*3.9);
       ring(c,bx,by,size,size*.5,'rgba(255,248,147,'+(1-p)+')',scale*(3-2*p));
     }
-    const life=m.lab?(m.incoming?.105:.155):.107;
+    const life=enhanced?(m.incoming?.105:.155):.107;
     this.trail = this.trail.filter(p => m.clock - p.t < life);
-    if(m.lab&&!settings.still){
+    if(enhanced&&!settings.still){
       const hot=!m.incoming&&m.p.force>.73;
       const color=m.incoming?palette[0]:hot?'#ffad39':'#47eaff';
       c.save();c.lineCap='round';c.lineJoin='round';
@@ -999,7 +1000,7 @@ export class Arena {
     });
     c.save();
     c.translate(u, v);
-    if(m.lab&&!settings.still&&bounceAge>=0&&bounceAge<.145){
+    if(enhanced&&!settings.still&&bounceAge>=0&&bounceAge<.145){
       const stretch=1-.31*Math.exp(-bounceAge*48)+.21*Math.sin(Math.PI*bounceAge/.145);
       c.scale(1/stretch,stretch);
     }
@@ -1048,7 +1049,7 @@ export class Arena {
     if (settings.guide && m.left < .69 && !m.missed && !(m.phase === 'toss' && m.server === -1)) {
       const delta=m.left-(m.sweetSpot || .065);
       const f = clamp(Math.abs(delta) / .64, 0, 1);
-      const sweet=m.timing && Math.abs(delta)<(m.lab?.059:.058);
+      const sweet=m.timing && Math.abs(delta)<((m.lab||m.opt.enhanced)?.059:.058);
       const radius=r+(8+f*36)*scale;
       ring(c,u,v,radius,radius,m.timing ? sweet ? '#fff' : delta<0 ? '#ff9866' : '#e6ff36' : '#ffffffbd',(sweet?4.5:3)*scale);
     }

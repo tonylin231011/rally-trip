@@ -301,12 +301,13 @@ export class Player {
     const load=wind*(block?.42:1);
     const push=serve?reach*.125:reach*.042;
     const move = a.dx * side * mirror;
+    const enhanced=match.lab || (match.opt.enhanced && a.side===1);
     const dive=a.dive,ext=dive?.extension||0,air=dive?.air||0,brace=dive?.brace||0;
     const toward=(dive?.dir||1)*mirror;
-    const baseY=.815+.018*sin(time*5)+.052*run*abs(sin(a.step))-(serve?.164:match.lab?.19:.115)*load+push+.23*jump;
+    const baseY=.815+.018*sin(time*5)+.052*run*abs(sin(a.step))-(serve?.164:enhanced?.19:.115)*load+push+.23*jump;
     const y=baseY*(1-ext)+(.39+.61*air)*ext-.13*(dive?.plant||0);
-    const force=match.lab&&swing&&!serve?(a.force||0):0;
-    const angle=(hit*(-load*(serve?1.12:match.lab?1.54:1.04)+follow*(block?.33:1.17+.53*force)+reach*(hit<0?-.84:.17))-move*.038)*(1-ext);
+    const force=enhanced&&swing&&!serve?(a.force||0):0;
+    const angle=(hit*(-load*(serve?1.12:enhanced?1.54:1.04)+follow*(block?.33:1.17+.53*force)+reach*(hit<0?-.84:.17))-move*.038)*(1-ext);
     const lean=(-.03*move+hit*(serve?-.19*load+.22*reach:.09*follow))*(1-ext)-toward*ext*1.31;
     this.pelvis.position.y = y;
     this.pelvis.rotation.set(.05, angle * .49 + hit*.21*sin(PI*drive), lean * .65);
@@ -341,16 +342,16 @@ export class Player {
       shoe.rotation.set(-lift * .76, -s * .34 + angle * .28, -.12 * move * run);
       const sh = V(.209 * s, .371, 0).applyQuaternion(this.torso.quaternion).add(this.torso.position);
       const wrist = V(s * (.234 + .098 * run), y + .164 + .055 * sin(phase) * run, -.47 + .17 * run * sin(phase));
-      const ht=clamp(swing?a.hitHeight:match.intercept?.y||1,.65,match.lab?1.72:1.45);
+      const ht=clamp(swing?a.hitHeight:match.intercept?.y||1,.65,enhanced?1.72:1.45);
       const target=serve?V(.38,1.77,-.27):V(hit*(block?.46:.55),ht+(lob?-.095:0),block?-.51:-.38);
       const take=serve?V(.54,1.38,.23):V(hit*.52,y+(block?.46:.28),block?-.24:.22);
-      if(match.lab && a.live){
+      if(enhanced && a.live){
         take.x=clamp(a.live.x*mirror*.55,-.68,.72);
         take.y=clamp(1.22+a.live.y*.48,.63,1.65);
         take.z=clamp(-a.live.z*.44,-.54,.28);
       }
       const finish=serve?V(-.36,y+.10,-.39):block?V(.25*hit,y+.48,-.56):lob?V(.05*hit,1.55,-.51):V(-hit*.31,y+.65,-.41);
-      if(match.lab&&!serve){
+      if(enhanced&&!serve){
         const coil=a.load||0;
         take.x=clamp(take.x*1.25+hit*coil*.16,-.86,.86);
         take.z+=.18+.19*coil;take.y+=.09+.16*coil;
@@ -364,12 +365,12 @@ export class Player {
       if(swing)handPath.copy(target).lerp(finish,ease(age/(block?.105:.20))).lerp(V(.26,y+.18,-.45),ease((age-.265)/.30));
       handPath.z-=(block?.052:.21)*through;
       handPath.z-=.31*force*through;
-      if(match.lab)handPath.y+=.13*through;
+      if(enhanced)handPath.y+=.13*through;
       if(s===1){
         wrist.copy(handPath);
         const aim=V(.54,.77,-.32);
         const back=serve?V(.36,.89,.34):block?V(.63*hit,.71,-.15):V(.72*hit,.53,.68);
-        if(match.lab&&!serve)back.set(.91*hit,.72,.94);
+        if(enhanced&&!serve)back.set(.91*hit,.72,.94);
         const impact=serve?V(.28,.93,-.28):V(.94*hit,lob?.16:.03,-.14);
         const end=serve?V(-.78,-.46,.32):block?V(.56*hit,.56,-.6):lob?V(-.38*hit,.95,-.08):V(-.58*hit,.65,.54);
         if(force&&!lob)end.set(-hit*(.65+.30*force),.76,.58+.28*force);
@@ -390,7 +391,7 @@ export class Player {
           wrist.lerp(V(toward*(.94-.28*scoop),y+.18+.26*scoop,-.36),ext);
           aim.lerp(V(toward,.33+.38*scoop,-.23-.35*scoop),ext);
         }
-        if(match.lab && a.contact && age<.145){
+        if(enhanced && a.contact && age<.145){
           const at=a.contact;
           const center=V((at.x-a.x)*mirror,at.y,at.z-a.z);
           const unit=aim.clone().normalize();

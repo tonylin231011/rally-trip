@@ -8,7 +8,7 @@ const str=f=>input(f).toString('utf8');
 const script=(data)=>'<script>'+data.replace(/<\/script/gi,'<\\/script')+'</script>';
 const json=s=>JSON.stringify(s);
 const packed=(file,type)=>'blobOf('+json(input(file).toString('base64'))+','+json(type)+')';
-const modules=['vendor/three.core.min.js','vendor/three.module.min.js','src/match.mjs','src/surround.mjs','src/athlete.mjs','src/arena.mjs','src/ui.mjs','src/sfx.mjs','src/motion.mjs','src/camera.mjs','src/seals.mjs','src/card.mjs','src/replay.mjs','src/main.mjs'];
+const modules=['vendor/three.core.min.js','vendor/three.module.min.js','src/match.mjs','src/drill.mjs','src/surround.mjs','src/athlete.mjs','src/arena.mjs','src/ui.mjs','src/sfx.mjs','src/motion.mjs','src/camera.mjs','src/seals.mjs','src/card.mjs','src/replay.mjs','src/main.mjs'];
 const code=modules.map(file=>{
   let src=json(str(file));
   for(const dep of modules){

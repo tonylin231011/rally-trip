@@ -25,14 +25,15 @@ function state(m) {
     ball: m.ball ? {
       ...m.ball
     } : null,
+    count: m.count,
     p: {
-      ...m.p
+      ...m.p, live:null, dive:m.p.dive?{...m.p.dive}:null
     },
     cpu: {
       ...m.cpu
     },
     opt: {
-      hand: m.opt.hand
+      enhanced:m.opt.enhanced, hand: m.opt.hand
     },
     left: 99,
     target: null,

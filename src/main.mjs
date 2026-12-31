@@ -1,5 +1,6 @@
 /* 已转译至 ES2017 兼容旧平板浏览器；改代码时勿用 ?. ?? ??= ||= .at() 等新语法/API，或改后重新转译 */
-import { Match, clamp, practiceFeedback } from './match.mjs';
+import {FullMatch as Match,DriveReader} from './drill.mjs';
+import { clamp, practiceFeedback } from './match.mjs';
 import { stampImage } from './seals.mjs';
 import { Arena, courts, media } from './arena.mjs';
 import { Camera } from './camera.mjs';
@@ -86,6 +87,7 @@ const pointer = new HandPointer();
 let slowFrames = 0,
   fastFrames = 0,
   swipe = null;
+const driveReader=new DriveReader();
 const camera = new Camera($('camera'), onPose, cameraError);
 window.__rallyAssetError = t => toast(t);
 window.__rallyGraphicsBlank = () => {
@@ -346,6 +348,7 @@ function onPose({
   other,
   swing,
   now,
+  stamp=now,
   simple,
   activity
 }) {
@@ -476,7 +479,22 @@ function onPose({
     } else handPauseAt = 0;
   }
   if (screen === 'clip' && a) gesture(a, now);
-  if(screen==='play' && a && !handPauseAt) acceptSwing(swing,camera.reader);
+  if(screen==='play' && a && !handPauseAt){
+    if(match.high && !match.queued && !match.missed && a.width>0){
+      const pt={x:a.x/a.width,y:a.y/a.width,z:a.z/a.width,stamp};
+      const live=match.p.live||{...pt};
+      const dt=(stamp-live.stamp)/1000;
+      const velocity=Math.hypot(pt.x-live.x,pt.y-live.y)/dt;
+      const mix=dt>0&&dt<.2?clamp(.44+velocity*.105,.44,.96):1;
+      for(const k of ['x','y','z'])live[k]+=mix*(pt[k]-live[k]);
+      live.stamp=stamp;
+      match.p.live=live;
+      if(match.left<=match.inputLimit){
+        swing=driveReader.read(pt,match.sideWanted,swing)||swing;
+      }
+    }
+    acceptSwing(swing,camera.reader);
+  }
 }
 // Preparation and recovery are not attempts. Do not let either consume
 // the sensor's cooldown for the next playable ball.
@@ -534,6 +552,7 @@ function prepareCourt(index) {
     arena = new Arena($('gl'), $('fx'), $('sky'), useLite || opts.lite);
     if (!arena.lite) $('gl').addEventListener('webglcontextlost', graphicsLost);
   }
+  if(!arena.lite)arena.setLabView('high');
   arena.cancelTransition();
   $('portal').hidden = true;
   arena.setCourt(index);
@@ -676,6 +695,7 @@ function event(k, v) {
   if(control==='motion' && (k==='toss' || k==='hit')){
     camera.reader.overhead=k==='toss' ? match.server===1 : v.side===-1 && match.p.overhead;
     if(k==='toss'||v.side===-1){
+      driveReader.reset();
       camera.reader.rearm();
       if(camera.flow)camera.flow.rearm();
     }
@@ -901,6 +921,9 @@ function hud() {
     const fill = $('meter').firstElementChild;
     fill.style.left = percent(m.window);
     fill.style.width = (m.window + m.grace) / 1.15 * 100 + '%';
+    const center = 100*(m.window-m.sweetSpot)/(m.window+m.grace);
+    const half = 100*.058/(m.window+m.grace);
+    fill.style.background = `linear-gradient(90deg,#ade342 ${center-half}%,white ${center-half}% ${center+half}%,#ade342 ${center+half}%)`;
     $('meter').lastElementChild.style.left = percent(m.left);
   }
 }
