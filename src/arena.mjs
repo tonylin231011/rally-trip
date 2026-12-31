@@ -506,12 +506,15 @@ export class Arena {
       this.cam.aspect = clamp(this.w / this.h, 1.69, 2.4);
       this.cam.position.set(0, 4.41, 21.24);
       this.cam.rotation.x = -.207;
+      this.cam.fov=36;
+      if(this.labView==='high')this.labCamera();
       this.cam.updateProjectionMatrix();
       this.cam.updateMatrixWorld();
       this.paintPlate();
     }
   }
   paintPlate() {
+    if(this.labView==='high')return this.paintFallbackCourt();
     if (!this.plate.complete || !this.plate.naturalWidth) {
       if (this.canvas2d && this.w) this.paintFallbackCourt();
       return;
@@ -524,6 +527,7 @@ export class Arena {
   }
   paintFallbackCourt() {
     const c = this.canvas2d, W = this.canvas.width, H = this.canvas.height;
+    c.clearRect(0,0,W,H);
     const horizon = this.project(0, 0, -16)[1] / this.h * H;
     const g = c.createLinearGradient(0, horizon, 0, H);
     g.addColorStop(0, '#1d4e89');
@@ -548,6 +552,12 @@ export class Arena {
     line(-4.1, 6.4, 4.1, 6.4);
     line(0, -6.4, 0, 6.4);
     line(-6.2, 0, 6.2, 0);
+    if(this.labView==='high'){
+      line(0,-6.4,0,6.4);
+      const a=this.project(-6.2,1,0),b=this.project(6.2,0,0);
+      c.fillStyle='#051e3a99';c.fillRect(a[0]*sx,a[1]*sy,(b[0]-a[0])*sx,(b[1]-a[1])*sy);
+      c.fillStyle='white';c.fillRect(a[0]*sx,a[1]*sy,(b[0]-a[0])*sx,3*sy);
+    }
     this.sky.style.height = this.project(0, 0, -16)[1] + 1 + 'px';
   }
   drawSilhouette(c, x, y, unit, sy, side, flip) {
@@ -591,6 +601,27 @@ export class Arena {
   drawActors(m) {
     const c = this.ctx;
     for (const a of m.lab?[m.p]:[m.cpu, m.p]) {
+      if(a.dive&&a.dive.extension>.02){
+        const d=a.dive,e=d.extension;
+        const point=(dx,y,z=0)=>this.project(a.x+dx*d.dir,y,a.z+z);
+        const hip=point(0,.8+e*(.61*d.air-.41));
+        const shoulder=point(.43*e,1.21+e*(.61*d.air-.71));
+        const head=point(.73*e,1.58+e*(.61*d.air-.93));
+        const tip=a.contact&&a.hitAge<.12?this.project(a.contact.x,a.contact.y,a.contact.z):point(1.14+.48*e,1.13+.16*e,-.46);
+        const unit=Math.abs(point(1,0)[0]-point(0,0)[0]);
+        c.save();c.lineCap='round';
+        const line=(a,b,w,color)=>{c.strokeStyle=color;c.lineWidth=unit*w;c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke()};
+        line(point(-.31,0),point(.31,0),.14,'#09193455');
+        for(const s of [-1,1]){
+          const foot=point(s*.22-e*.78,.11+d.air*(.66+s*.16),s*.28);
+          line(hip,foot,.125,'#ffcb91');line(foot,[foot[0]+unit*.09,foot[1]],.14,'#e7fffb');
+        }
+        line(hip,shoulder,.38,'#ff4937');line(shoulder,point(.19,.22+.61*d.air),.1,'#ffcb91');
+        line(shoulder,tip,.047,'#52fff1');
+        line(shoulder,[shoulder[0]*.48+tip[0]*.52,shoulder[1]*.48+tip[1]*.52],.11,'#ffcb91');
+        c.strokeStyle='#70ffe0';c.beginPath();c.ellipse(...tip,unit*.24,unit*.16,0,0,tau);c.stroke();
+        line(head,[head[0]+1,head[1]],.52,'#6b2b20');c.restore();continue;
+      }
       const side = a.side,
         img = this.actors[side === 1 ? 0 : 1],
         flip = side === 1 ? m.opt.hand : 1;
@@ -702,6 +733,20 @@ export class Arena {
       });
     }
   }
+  setLabView(view){
+    this.labView=view;
+    this.trail=[];
+    if(this.lite)this.resize();
+  }
+  labCamera(zoom=0){
+    const ratio=this.w/this.h,back=Math.max(0,1.56/ratio-1)*9;
+    const cam=this.cam;
+    cam.aspect=ratio;
+    cam.position.set(0,10.8+back*.42,25.65+back-zoom);
+    cam.rotation.x=-.463;
+    cam.fov=34.5+Math.max(0,1.22-ratio)*17;
+    cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  }
   render(m, dt, settings) {
     const {
       w,
@@ -732,6 +777,13 @@ export class Arena {
       cam.position.set(0, 4.41 + dist * .36 + enter * .75, 21.24 + dist + enter * 2.6 - zoom);
       cam.rotation.x = -.207 - enter * .046;
       cam.fov = 36 + Math.max(0, 1.25 - ratio) * 18;
+      if(m.lab && this.labView==='high')this.labCamera(zoom);
+      else if(m.lab && settings.high!==false){
+        const back=Math.max(0,1.62/ratio-1)*8;
+        cam.position.set(0,7.15+back*.32,23.65+back-zoom);
+        cam.rotation.x=-.357;
+        cam.fov=34.8+Math.max(0,1.22-ratio)*17;
+      }
       cam.updateProjectionMatrix();
       cam.updateMatrixWorld();
       const base = this.project(0, 0, -16)[1];
@@ -799,6 +851,23 @@ export class Arena {
     if (settings.guide && m.incoming && m.f && m.t < m.f.time) {
       this.mark(m.f.x, m.f.z, .28 + .34 * (1 - m.t / m.f.time), .42, '#fbff91', .22);
     }
+    if(m.lab&&!this.lite&&!settings.still&&m.p.contact&&m.p.hitAge<.36){
+      // Use the string-bed centre of the rendered racket, not a fixed arc.
+      const tip=this.p.racket.localToWorld(V(0,.604,0));
+      const [x,y]=this.project(tip.x,tip.y,tip.z);
+      const path=this.sweep||(this.sweep=[]);
+      if(!path.length||path[path.length-1].t!==m.clock)path.push({x,y,t:m.clock});
+      while(path.length&&m.clock-path[0].t>.095)path.shift();
+      c.save();c.lineCap='round';
+      for(let i=1;i<path.length;i++){
+        const t=i/path.length;
+        c.globalAlpha=t*.54*(1-m.p.hitAge/.36);
+        c.strokeStyle=m.p.force>.73?'#fff599':'#9cfaff';
+        c.lineWidth=(4+9*m.p.force)*scale*t;
+        c.beginPath();c.moveTo(path[i-1].x,path[i-1].y);c.lineTo(path[i].x,path[i].y);c.stroke();
+      }
+      c.restore();
+    }else this.sweep=null;
     if (m.ball && !['point', 'end', 'fault'].includes(m.phase)) this.drawBall(m, dt, settings);
     if (settings.still) {
       this.cancelTransition();
@@ -880,13 +949,39 @@ export class Arena {
       [a, b] = this.project(x, .02, z);
     const c = this.ctx,
       scale = this.h / 780;
-    const r = clamp(this.project(x + .105, y, z)[0] - u, 6 * scale, 15 * scale);
-    c.fillStyle = 'rgba(3,9,33,' + clamp(.55 - y * .12, .12, .5) + ')';
+    const r = clamp(this.project(x + (m.lab?.155:.105), y, z)[0] - u, (m.lab?8.6:6) * scale, (m.lab?17:15)*scale);
+    const palette=m.lab?[
+      ['#efff38','#ff6b26','#00d5e5'],['#5effce','#167cff','#ffec31'],
+      ['#ff5484','#ffd527','#703dff'],['#40e7ff','#a442ff','#eaff37']
+    ][(m.count+3)%4]:null;
+    c.fillStyle = 'rgba(3,9,33,' + clamp(.55 - y * .09, .24, .5) + ')';
     c.beginPath();
     c.ellipse(a, b, r * 1.13, r * .41, 0, 0, tau);
     c.fill();
-    this.trail = this.trail.filter(p => m.clock - p.t < .107);
-    if (!settings.still) {
+    const bounceAge=m.lab?m.t-m.f.time:1;
+    if(m.lab&&!settings.still&&bounceAge>=0&&bounceAge<.26){
+      const [bx,by]=this.project(m.f.x,.025,m.f.z),p=bounceAge/.26;
+      const size=r*(1+Math.sqrt(p)*3.9);
+      ring(c,bx,by,size,size*.5,'rgba(255,248,147,'+(1-p)+')',scale*(3-2*p));
+    }
+    const life=m.lab?(m.incoming?.105:.155):.107;
+    this.trail = this.trail.filter(p => m.clock - p.t < life);
+    if(m.lab&&!settings.still){
+      const hot=!m.incoming&&m.p.force>.73;
+      const color=m.incoming?palette[0]:hot?'#ffad39':'#47eaff';
+      c.save();c.lineCap='round';c.lineJoin='round';
+      const pts=this.trail.concat({x:u,y:v,t:m.clock});
+      for(let pass=0;pass<2;pass++){
+        for(let i=1;i<pts.length;i++){
+          const p=pts[i-1],q=pts[i],f=1-(m.clock-p.t)/life;
+          c.strokeStyle=pass?'#ffffde':color;
+          c.globalAlpha=f*(pass?.92:.66);
+          c.lineWidth=Math.max(.5,r*f*(pass?.47:hot?2.2:1.5));
+          c.beginPath();c.moveTo(p.x,p.y);c.lineTo(q.x,q.y);c.stroke();
+        }
+      }
+      c.restore();
+    }else if (!settings.still) {
       for (const p of this.trail) {
         const f = clamp(1 - (m.clock - p.t) / .107, 0, 1);
         c.lineWidth = r * 1.25 * f;
@@ -897,14 +992,18 @@ export class Arena {
         c.stroke();
       }
     }
-    if (dt > 0) this.trail.push({
+    if (dt > 0 && (!this.trail.length||this.trail[this.trail.length-1].t!==m.clock)) this.trail.push({
       t: m.clock,
       x: u,
       y: v
     });
     c.save();
     c.translate(u, v);
-    c.shadowColor = '#ebff55';
+    if(m.lab&&!settings.still&&bounceAge>=0&&bounceAge<.145){
+      const stretch=1-.31*Math.exp(-bounceAge*48)+.21*Math.sin(Math.PI*bounceAge/.145);
+      c.scale(1/stretch,stretch);
+    }
+    c.shadowColor = palette?palette[0]:'#ebff55';
     c.shadowBlur = r * 1.36;
     const g = c.createRadialGradient(-r * .34, -r * .4, 0, 0, 0, r);
     g.addColorStop(0, '#ffffbf');
@@ -915,6 +1014,25 @@ export class Arena {
     c.arc(0, 0, r, 0, tau);
     c.fill();
     c.shadowBlur = 0;
+    if(palette){
+      c.save();
+      c.clip();
+      c.rotate(settings.still?0:m.clock*(m.incoming?7:10));
+      c.fillStyle=palette[0];c.fillRect(-r,-r,2*r,2*r);
+      for(let i=1;i<=2;i++){
+        c.rotate(Math.PI);
+        c.beginPath();c.moveTo(-r,-r);c.lineTo(r,-r);c.lineTo(r,-.53*r);
+        c.bezierCurveTo(.57*r,.17*r,-.49*r,.14*r,-r,-.54*r);
+        c.closePath();c.fillStyle=palette[i];c.fill();
+        c.strokeStyle='#fff';c.lineWidth=.115*r;c.stroke();
+      }
+      c.restore();
+      const shade=c.createRadialGradient(-.32*r,-.45*r,0,0,0,r);
+      shade.addColorStop(0,'#ffffffaf');shade.addColorStop(.48,'#ffffff00');
+      shade.addColorStop(1,'#0d104665');
+      c.beginPath();c.arc(0,0,r,0,tau);c.fillStyle=shade;c.fill();
+      c.strokeStyle='#fffef1';c.lineWidth=Math.max(1,r*.11);c.stroke();
+    }else{
     c.lineWidth = 1;
     c.strokeStyle = '#47420a94';
     c.stroke();
@@ -925,11 +1043,12 @@ export class Arena {
     c.moveTo(-.87 * r, .4 * r);
     c.bezierCurveTo(.2 * r, 1.1 * r, -.2 * r, -1.1 * r, .87 * r, -.4 * r);
     c.stroke();
+    }
     c.restore();
     if (settings.guide && m.left < .69 && !m.missed && !(m.phase === 'toss' && m.server === -1)) {
       const delta=m.left-(m.sweetSpot || .065);
       const f = clamp(Math.abs(delta) / .64, 0, 1);
-      const sweet=m.timing && Math.abs(delta)<(m.lab?.047:.058);
+      const sweet=m.timing && Math.abs(delta)<(m.lab?.059:.058);
       const radius=r+(8+f*36)*scale;
       ring(c,u,v,radius,radius,m.timing ? sweet ? '#fff' : delta<0 ? '#ff9866' : '#e6ff36' : '#ffffffbd',(sweet?4.5:3)*scale);
     }

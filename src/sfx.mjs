@@ -16,11 +16,11 @@ export class Effects{
   mute(on){
     this.enabled=!on;if(this.master)this.master.gain.setTargetAtTime(on?0:.58,this.ctx.currentTime,.022);
   }
-  tick(f,end,duration,gain,delay=0,x=0,noise=false){
+  tick(f,end,duration,gain,delay=0,x=0,noise=false,attack=.003){
     if(!this.ctx||!this.enabled)return;
     const c=this.ctx,t=c.currentTime+delay,pan=c.createStereoPanner(),g=c.createGain();
     pan.pan.value=Math.max(-.8,Math.min(.8,x*.14));g.connect(pan);pan.connect(this.master);
-    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+.003);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(gain,t+attack);
     g.gain.exponentialRampToValueAtTime(.0001,t+duration);
     const src=noise?c.createBufferSource():c.createOscillator();
     let freq=src.frequency;
@@ -36,11 +36,30 @@ export class Effects{
     if(k==='swing')this.tick(680,2300,.105,.13,0,v.side,true);
     if(k==='net'){this.tick(950,157,.19,.43,0,0,true);this.tick(126,64,.14,.14)}
     if(k==='feed')this.tick(217,92,.081,.18);
+    if(k==='launch')this.tick(450,1700,.159,.095,0,v.side,true);
+    if(k==='land'){this.tick(135,63,.103,.22,0,v.x);this.tick(1680,275,.22,.13,0,v.x,true)}
     if(k==='hit'&&v.rim){
       this.tick(3460,520,.052,.49,0,v.position.x,true);
       this.tick(944,461,.065,.23,0,v.position.x);return;
     }
     if(k==='hit'){
+      if(v.stroke!=null){
+        const x=v.position.x,q=v.q;
+        // Short string attack, hollow ball body and a quiet frame tail.
+        this.tick(3600+1800*q,1050,.028,.28+.65*q,0,x,true,.00065);
+        this.tick(265+112*q,119,.099,.31+.48*q,.001,x,false,.0014);
+        this.tick(1390,470,.065,.14+.36*q,.003,x,true,.001);
+        this.tick(174,83,.132,.6*q*q,.004,x);
+        if(q>.68){
+          this.tick(1970,290,.082,.42*q,.004,x,true,.001);
+          this.tick(3530,650,.12,.085*q,.063,-x,true,.002);
+        }
+        if(v.sweet){
+          this.tick(875,574,.068,.19+.11*q,.001,x,false,.001);
+          this.tick(5980,2420,.018,.39,.002,x,true,.0006);
+        }
+        return;
+      }
       const x=v.position.x,p=(v.side===1?1:.6)*(.24+.88*v.q);
       this.tick(195+v.q*212,81,.143,.7*p,0,x);
       this.tick(1220+1050*v.q,343,.085,.73*p,0,x,true);
@@ -57,8 +76,10 @@ export class Effects{
       }
       if(v.side===1 && v.q>.5){
         const force=(v.q-.5)*2;
-        this.tick(172,68,.105,.46*force,0,x);
-        this.tick(3380,950,.042,.34*force,.002,x,true);
+        this.tick(172,68,.16,.64*force,0,x);
+        this.tick(3380,950,.042,.54*force,.002,x,true);
+        this.tick(920,146,.115,.44*force,.008,x,true);
+        this.tick(109,58,.19,.37*force,.014,x);
       }
       if(this.court!==1)this.tick(1050,120,.32,.113*p,this.court===0?.127:.071,-x,true);
     }

@@ -1,11 +1,66 @@
-import {Match,flight,sample,clamp} from './match.mjs';
+import {Match,flight,sample,clamp,R} from './match.mjs';
+// Read the start of the drive before the full gesture classifier has finished.
+// The wrist may already be crossing the body when the next frame arrives.
+export class DriveReader {
+  reset(){this.path=[];this.active=null}
+  constructor(){this.reset()}
+  read(pt,side,legacy){
+    const a=this.path;
+    while(a.length&&pt.stamp-a[0].stamp>155)a.shift();
+    if(!a.length)this.active=null;
+    a.push(pt);
+    const start=a.find(p=>pt.stamp-p.stamp<=84)||a[0];
+    const anchor=start===pt&&a.length>1?a[a.length-2]:start;
+    const dt=(pt.stamp-anchor.stamp)/1000;
+    if(dt<.025)return;
+    const dx=pt.x-anchor.x,dy=pt.y-anchor.y,dz=pt.z-anchor.z;
+    const inward=-dx*side;
+    const speed=Math.hypot(dx,dy,.58*dz)/dt;
+    const power=clamp(.14+speed*.135,.18,1);
+    if(this.active&&pt.stamp-this.active.stamp<140){
+      this.active.power=Math.max(this.active.power,power);
+      return;
+    }
+    const prepared=Math.max(anchor.x*side,pt.x*side)>.12;
+    const forward=dz>.19&&dy>-.13&&dz/dt>1.55;
+    const drive=inward>.155&&inward/dt>1.65;
+    const rise=dy>.32&&dy/dt>2.25&&Math.abs(dx)<dy*.55;
+    if(!prepared||(!drive&&!forward&&!rise&&!legacy))return;
+    if(inward<-.09&&!forward&&!rise)return;
+    if(!drive&&!forward&&!rise&&legacy.side!==side)return;
+    this.active={side,stamp:pt.stamp,power:Math.max(power,legacy?.power||0),
+      dir:clamp(dx/(.36+Math.max(0,dz)), -1,1),lift:rise&&dy>.49};
+    return this.active;
+  }
+}
+// Parameterize the same arc by distance, so drag never moves the landing spot.
+export function returnBall(f,t){
+  if(t<=f.time)return sample(f,t+f.drag*t*(1-t/f.time));
+  const b=sample(f,t),u=t-f.time;
+  b.y=.065+f.bounceV*u-.5*f.afterG*u*u;
+  const travel=f.retained*(-Math.expm1(-2.8*u))/2.8;
+  b.x=f.x+f.vx*travel;b.z=f.z+f.vz*travel;
+  return b;
+}
+// Both horizontal axes keep the incoming heading. Integrating linear drag
+// gives a fast skid out of the bounce and a smooth approach to the racket.
+export function incomingBall(f,t){
+  if(t<f.time)return sample(f,t);
+  const u=t-f.time;
+  const travel=-Math.expm1(-f.resistance*u)/f.resistance;
+  return {
+    x:f.x+f.afterX*travel,z:f.z+f.afterZ*travel,
+    y:R+Math.max(0,u*(f.bounceV-.5*f.afterG*u))
+  };
+}
 export class Drill extends Match {
   constructor(send){
     super({practice:true},()=>{});
     this.emit=send;
     this.lab=true;
-    this.speedSetting=60;
+    this.speedSetting=90;
     this.lane='alternate';
+    this.saves='mixed';
     this.depth=8;
     this.chain=this.best=this.count=0;
     this.clock=2;
@@ -18,31 +73,49 @@ export class Drill extends Match {
   }
   feed(){
     const side=this.sideWanted;
-    const from={x:0,y:1.65,z:-11};
-    const z=this.depth,x=side*1.94;
+    this.wide=this.saves==='always'||(this.saves==='mixed'&&this.count%3===2);
+    this.p.dive=null;
+    const from={x:0,y:2.05,z:-11};
+    // Feed to the service box and meet the ball near the baseline. Pick
+    // the bounce on the line from launcher to contact, never turn in midair.
+    const contactZ=11.2;
+    const z=4.05+(this.depth-8)*1.25;
+    const slope=side*(this.wide?4.05:3.55)/(contactZ-from.z);
+    const x=slope*(z-from.z);
     const duration=Math.hypot(z+11,x)*3.6/this.speedSetting;
-    const path=flight(from,x,z,duration);
-    // Constrain launcher speed to the arc that clears the net.
-    this.f=path.clearance<.14?flight(from,x,z,Math.sqrt((.14-path.clearance)/1.4+duration**2)):path;
-    this.f.contact=this.f.time+clamp((11.2-z)/(this.f.vz*.76),.19,.36);
-    this.intercept=sample(this.f,this.f.contact);
+    const f=this.f=flight(from,x,z,duration);
+    // Keep a descending approach even at the fastest shallow setting.
+    const g=clamp(10.6/(duration*duration),f.g,48);
+    f.clearance+=(g-f.g)*f.tn*(duration-f.tn)/2;
+    f.vy+=(g-f.g)*duration/2;f.g=g;
+    f.rise=.474;f.height=3.65;
+    f.afterG=2*f.height/(f.rise*f.rise);
+    f.bounceV=f.rise*f.afterG;
+    f.second=f.time+2*f.rise;
+    f.contact=f.time+.877;
+    f.resistance=clamp(.77+(this.speedSetting-90)*.009,.37,.90);
+    f.afterZ=(contactZ-z)*f.resistance/-Math.expm1(-f.resistance*(f.contact-f.time));
+    f.afterX=f.afterZ*slope;
+    this.intercept=incomingBall(f,f.contact);
     this.p.sideHit=side;
     this.ball=from;this.hitter=-1;this.phase='flight';this.t=0;
-    this.count++;this.emit('feed',{side,speed:Math.round(3.6*Math.hypot(this.f.vx,this.f.vz))});
+    this.count++;this.emit('feed',{side,wide:this.wide,speed:Math.round(3.6*Math.hypot(this.f.vx,this.f.vz))});
   }
-  get sweetSpot(){return this.opt.motion?.145:.065}
+  get sweetSpot(){return this.opt.motion?.098:.048}
   get window(){return this.sweetSpot+.128}
   get grace(){return .056}
   swing(dir,power,g={}){
     if(this.pending||this.p.hitAge<.39)return;
-    const side=g.side||this.sideWanted;
+    // Frame differencing cannot distinguish the racket hand from a moving torso.
+    const side=this.opt.simple?this.sideWanted:g.side||this.sideWanted;
     const error=this.left-this.sweetSpot;
     this.emit('swing',{side,dir,power,error});
     this.p.live=null;
     if(!this.incoming||this.missed||error>.17||this.left<-.056||side!==this.sideWanted){
       this.whiff(side);return;
     }
-    this.pending={side,dir,power,g,error,start:this.t,at:Math.max(this.t,this.f.contact-clamp(error*.27,0,.044))};
+    const lead=clamp(this.left*.53,0,.039);
+    this.pending={side,dir,power,g,error,start:this.t,at:Math.max(this.t,this.f.contact-lead)};
     this.p.sideHit=side;
   }
   whiff(side){
@@ -53,41 +126,82 @@ export class Drill extends Match {
     const {g,side,dir,power,error}=this.pending;
     this.pending=null;
     const b=this.ball,p=this.p;
-    if(Math.abs(b.x-p.x-side*1.14)>.34||Math.abs(b.z-p.z+.47)>.84||b.y<.46||b.y>1.58){
+    const stretch=p.dive?.extension||0;
+    if(Math.abs(b.x-p.x-side*(1.14+.48*stretch))>.34+.32*stretch||Math.abs(b.z-p.z+.47)>1.32||b.y<.27||b.y>1.81){
       this.whiff(side);return;
     }
     const q=clamp(g.power??power,.06,1);
-    const rim=Math.abs(error)>.108,sweet=Math.abs(error)<.047;
+    const rim=Math.abs(error)>.12,sweet=Math.abs(error)<.059;
     const u=rim?q*.53:q;
     const x=clamp((g.dir??dir)*2.68-side*error*15,-4.65,4.65);
-    const z=-(4.4+6.75*u+(sweet?.38:0));
+    const z=-(4.85+5.15*u+(sweet?.32:0));
     const lob=!!g.lift;
-    const time=(b.z-z)/(12+14*u)+(lob?.62:0);
+    const time=(b.z-z)/(14+25*u+(sweet?2*u:0))+(lob?.62:0);
     const f=flight({...b},x,z,time);
     const r=f.tn/time;
-    const safe=Math.sqrt(time*time+Math.max(0,.13-f.clearance)/(5.8*r*(1-r)));
-    this.f=rim?f:flight({...b},x,z,safe);
-    this.hitter=1;this.t=0;this.hold=.016+u*(sweet?.046:.024);
-    Object.assign(p,{hitAge:0,swingSide:side,hitHeight:b.y,contact:{...b},lob,rim});
-    this.speed=Math.round(3.6*Math.hypot(this.f.vx,this.f.vz));
-    this.emit('hit',{side:1,stroke:side,q:u,sweet,rim,x,z,error,speed:this.speed,position:{...b}});
+    // Add topspin for driven shots. Keep the requested travel time and
+    // landing point while lifting the launch angle to clear the tape.
+    if(!rim&&f.clearance<.105){
+      const extra=2*(.105-f.clearance)/(time*time*r*(1-r));
+      f.g+=extra;f.vy+=extra*time/2;f.clearance=.105;
+      f.bounceV=clamp((f.g*time-f.vy)*.69,4.3,6.4);
+      f.second=time+2*f.bounceV/f.g;
+    }
+    f.drag=lob?.05:rim?.09:.18+.08*u;
+    f.retained=.58*(1-f.drag);
+    f.afterG=24;
+    f.bounceV=8.3+3.9*u;
+    f.second=time+2*f.bounceV/f.afterG;
+    const a=1+f.drag;
+    f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
+    this.f=f;
+    this.hitter=1;this.t=0;this.hold=.006+u*(sweet?.023:.010);
+    Object.assign(p,{hitAge:0,swingSide:side,hitHeight:b.y,contact:{...b},lob,rim,force:u});
+    this.speed=Math.round(3.6*Math.hypot(f.vx,f.vz)*(1+f.drag));
+    this.emit('hit',{side:1,stroke:side,save:!!stretch,q:u,sweet,rim,x,z,error,speed:this.speed,position:{...b}});
   }
   step(dt){
     if(this.hold>0){this.hold-=dt;return}
     const p=this.p;
-    this.clock+=dt;this.t+=dt;p.hitAge+=dt;
-    const dest=this.intercept;
-    const dx=(dest?dest.x-1.14*this.sideWanted:0)-p.x;
-    const dz=(dest?dest.z+.47:11.7)-p.z;
-    p.dx=clamp(dx*9,-5,5);p.dz=clamp(dz*9,-4,4);
-    if(p.hitAge<.2)p.dx=p.dz=0;
+    this.clock+=dt;this.t+=dt;p.hitAge+=dt*(p.contact?1.08+.24*(p.force||0):1.18);
+    const dest=this.incoming?this.intercept:null;
+    const dx=(dest?(this.wide?.58*this.sideWanted:dest.x-1.14*this.sideWanted):0)-p.x;
+    // Step into an early drive or retreat with the final part of a deep bounce.
+    const reach=dest?clamp(incomingBall(this.f,this.pending?this.pending.at:Math.max(this.t,this.f.contact)).z-dest.z,-.44,.51):0;
+    const dz=(dest?dest.z+.47+reach:11.7)-p.z;
+    const sprint=this.incoming?15:6;
+    p.dx=clamp(dx*sprint,-7.8,7.8);p.dz=clamp(dz*sprint,-6,6);
+    if(p.hitAge<.19)p.dx=p.dz=0;
     p.x+=p.dx*dt;p.z+=p.dz*dt;p.step+=dt*Math.hypot(p.dx,p.dz)*3;
-    p.wind=this.opt.motion?(this.wind||0):clamp((.6-this.left)*2.6,0,1);
-    p.drive=this.pending?clamp((this.t-this.pending.start)/Math.max(.001,this.pending.at-this.pending.start),0,1):0;
+    // Start the rescue on the falling ball. Only a real swing can return it.
+    if(this.wide&&dest&&!p.dive&&this.left<=.415){
+      p.dive={start:this.clock+this.left-.035,dir:this.sideWanted,landed:false};
+      this.emit('launch',{side:this.sideWanted});
+    }
+    const d=p.dive;
+    if(d){
+      const t=d.age=this.clock-d.start;
+      const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
+      d.extension=ease((t+.30)/.25)*(1-ease((t-.18)/.34));
+      d.air=Math.max(0,1-((t+.025)/.25)**2);
+      d.plant=ease((t+.38)/.105)*(1-ease((t+.275)/.095));
+      d.brace=ease((t-.045)/.18)*(1-ease((t-.26)/.24));
+      p.x=d.dir*(.58+2.7*ease((t+.30)/.49)+.25*ease((t-.19)/.16));
+      p.dx=0;
+      if(!d.landed&&t>=.225){d.landed=true;this.emit('land',{x:p.x,z:p.z,good:true})}
+      if(t>.52)p.dive=null;
+    }
+    // Start loading during flight. Keep the live wrist responsive and the
+    // input-to-contact schedule independent of this anticipatory pose.
+    const prep=clamp((1.28-this.left)/.96,0,1);
+    p.load=prep;
+    p.wind=this.opt.motion?Math.max(this.wind||0,prep*(this.opt.simple?1:.88)):prep;
+    p.drive=this.pending?clamp(.31+.69*(this.t-this.pending.start)/Math.max(.001,this.pending.at-this.pending.start),0,1):0;
     if(this.phase==='setup'){if(this.t>=0)this.feed();return}
     const f=this.f;
-    this.ball=sample(f,this.t);
-    if(this.t>=f.tn&&this.t-dt<f.tn&&f.clearance<0){
+    this.ball=this.incoming?incomingBall(f,this.t):returnBall(f,this.t);
+    const netTime=f.netTime??f.tn;
+    if(this.t>=netTime&&this.t-dt<netTime&&f.clearance<0){
       this.chain=0;this.emit('net',{});this.resetFeed(.62);return;
     }
     if(this.t>=f.time&&this.t-dt<f.time){
@@ -97,7 +211,7 @@ export class Drill extends Match {
     }
     if(this.pending&&this.t>=this.pending.at){this.contact();return}
     if(this.incoming&&this.left<-.056)this.missed=true;
-    if(this.incoming&&this.left<-.32){this.chain=0;this.emit('lost',{});this.resetFeed(.57)}
-    else if(!this.incoming&&this.t>f.time+.24)this.resetFeed(.13);
+    if(this.incoming&&this.t>=f.second){this.chain=0;this.emit('lost',{});this.resetFeed(.48)}
+    else if(!this.incoming&&this.t>f.time+.39)this.resetFeed(.035);
   }
 }

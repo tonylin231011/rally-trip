@@ -70,8 +70,8 @@ export function sample(f, t) {
   };
   const u = t - f.time;
   return {
-    x: f.x + f.vx * u * .76,
-    z: f.z + f.vz * u * .76,
+    x: f.x + f.vx * u * (f.skid || .76),
+    z: f.z + f.vz * u * (f.skid || .76),
     y: Math.max(R, R + f.bounceV * u - f.g * u * u / 2)
   };
 }

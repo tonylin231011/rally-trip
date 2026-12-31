@@ -5,11 +5,13 @@
 <img id="sky" alt=""><canvas id="court"></canvas><canvas id="fx"></canvas>
 <header><strong>RALLY <b>LAB</b></strong> 手感实验场 <span id="score"></span></header>
 <div id="report">雪峰晨光 · 单人训练</div><div id="cue">选择操作方式，开始接球</div>
-<aside id="panel"><b>发球机</b><label>球速　<output id="pace">60</output> km/h<input id="speed" type="range" min="48" max="72" value="60"></label>
+<aside id="panel"><b>发球机 · 07 远角救球</b><label>球速　<output id="pace">90</output> km/h<input id="speed" type="range" min="48" max="104" value="90"></label>
+<label>飞扑救球<select id="saves"><option value="mixed">每三球一次</option><option value="always">每球飞扑</option><option value="never">关闭飞扑</option></select></label>
+<label id="viewControl">视角 · V 切换<select id="view"><option value="high">04 高位俯视</option><option value="low">03 对照机位</option></select></label>
 <label>落点<select id="lane"><option value="alternate">正反手交替</option><option value="1">右路</option><option value="-1">左路</option></select></label>
 <label>落点深度<select id="depth"><option value="8">标准</option><option value="7">浅球</option><option value="9">深球</option></select></label>
 <label>惯用手<select id="hand"><option value="1">右手</option><option value="-1">左手</option></select></label>
 <small>白圈时击球，A S D 控制方向。Shift 轻挡，W 重击，↑ 挑高。也可点按或滑动球场。</small></aside>
 <video hidden muted playsinline></video><pre hidden id="log"></pre>
-<footer><button id="play">开始练习</button><button id="cam">手腕体感</button><button id="simple">免校准</button><button id="keys" class="on">按键 / 触屏</button><button id="machine">发球机</button><button id="effects">特效关</button><button id="sound" class="on">声音开</button><button id="debug">调试</button></footer>
+<footer><button id="play">开始练习</button><button id="cam">手腕体感</button><button id="simple">免校准</button><button id="keys" class="on">按键 / 触屏</button><button id="machine">发球机</button><button id="trace">球路</button><button id="effects">特效关</button><button id="sound" class="on">声音开</button><button id="debug">调试</button></footer>
 <script type="module" src="src/lab.mjs"></script></html>
