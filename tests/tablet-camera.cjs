@@ -28,7 +28,7 @@ const server=spawn(process.execPath,['serve.mjs'],{env:{...process.env,RALLY_POR
    assert.equal(await p.evaluate(()=>old.active),false);
  }
  if(mode==='denied'){
-   await p.waitForSelector('#deviceError');assert.match(await p.innerText('#deviceError'),/相机/);
+   await p.waitForSelector('#deviceError');assert.match(await p.innerText('#deviceError'),/允许使用摄像头|允许相机/);
  }else{
    await p.waitForFunction(()=>document.body.innerText.includes('动作感应'),null,{timeout:23000}).catch(async e=>{console.log((await p.locator('body').innerText()).slice(-230));throw e});
  }
