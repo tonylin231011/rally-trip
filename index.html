@@ -52,7 +52,7 @@
      <div class="team"><b></b><span id="name2">对手</span><i id="serve2"></i><strong id="score2">0</strong></div>
     </div>
     <div id="status"><div id="statusTop"></div><b id="statusBot"></b></div>
-    <div class="tools"><span id="live" hidden></span><button data-act="pause" aria-label="暂停"><i data-icon="pause"></i></button></div>
+    <div class="tools"><button id="live" data-act="viewCamera" hidden style="width:auto;height:auto" title="点击查看或隐藏免校准取景画面"></button><button data-act="pause" aria-label="暂停"><i data-icon="pause"></i></button></div>
     <canvas id="tracker" hidden width="260" height="170"></canvas>
     <div id="grade"></div>
     <div id="warpTag" hidden></div>
@@ -154,7 +154,7 @@
  var covers=document.querySelectorAll('[data-cover]');
  for(var i=0;i<covers.length;i++)covers[i].src=touch?'assets/mobile/hero'+i+'.jpg':'assets/hero'+i+'.png';
  var script=document.createElement('script');
- script.src='src/'+(touch?'tablet':'bundle')+'.js?v=142';
+ script.src='src/'+(touch?'tablet':'bundle')+'.js?v=143';
  script.onerror=window.__rallyBootFail;
  document.body.appendChild(script);
 })();

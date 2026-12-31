@@ -40,6 +40,8 @@ export class Camera {
     this.simple = false;
     this.flow = null;
     this.surface = null;
+    this.lastPixels=null;
+    this.blocked=false;
     clearTimeout(this.loop);
     clearTimeout(this.timeout);
     clearTimeout(this.frameWatch);
@@ -51,6 +53,8 @@ export class Camera {
       t.enabled = !hold;
     });
     if (!hold) {
+      this.lastPixels=null;
+      this.blockedAt=null;
       this.frameAt = performance.now();
       if(this.stream && this.video.paused)this.playVideo();
     }
@@ -65,6 +69,10 @@ export class Camera {
     this.worker = null;
     this.busy = false;
     this.flow = new FrameMotion();
+    this.lastPixels=null;
+    this.blocked=false;
+    this.blockedAt=null;
+    this.readFailures=0;
     const canvas = document.createElement('canvas');
     canvas.width = this.flow.w;
     canvas.height = this.flow.h;
@@ -254,7 +262,32 @@ export class Camera {
           h
         } = this.flow;
         this.surface.drawImage(v, 0, 0, w, h);
-        const swing = this.flow.read(this.surface.getImageData(0, 0, w, h).data, stamp, this.compact);
+        const pixels=this.surface.getImageData(0,0,w,h).data;
+        this.readFailures=0;
+        const track=this.stream.getVideoTracks()[0];
+        // A privacy shutter can leave an active stream with a moving clock.
+        let lit=0,changed=!this.lastPixels;
+        for(let i=0;i<pixels.length;i+=4){
+          if(pixels[i]+pixels[i+1]+pixels[i+2]>54)lit++;
+          if(!changed && (pixels[i]!==this.lastPixels[i] || pixels[i+1]!==this.lastPixels[i+1] || pixels[i+2]!==this.lastPixels[i+2]))changed=true;
+        }
+        if(changed)this.changedAt=stamp;
+        this.lastPixels=pixels;
+        const dark=lit<w*h*.01;
+        const frozen=stamp-this.changedAt>6000;
+        if(track.muted || !track.enabled || dark || frozen){
+          this.busy=false;
+          this.blocked=true;
+          if(this.blockedAt==null)this.blockedAt=stamp;
+          if(stamp-this.blockedAt>1100){
+            this.onError((frozen?'摄像头画面已冻结。':'摄像头关闭或画面过暗。')+'请打开摄像头开关、移开遮挡，再重试连接。');
+          }
+          return;
+        }
+        if(this.blocked)this.flow=new FrameMotion(w,h);
+        this.blocked=false;
+        this.blockedAt=null;
+        const swing = this.flow.read(pixels,stamp,this.compact);
         clearTimeout(this.frameWatch);
         this.busy = false;
         this.onFrame({
@@ -279,8 +312,11 @@ export class Camera {
         frame,
         stamp
       }, [frame]);
-    } catch (_unused) {
-      if (id === this.id) this.busy = false;
+    } catch (error) {
+      if (id === this.id){
+        this.busy=false;
+        if(this.simple && ++this.readFailures>=5)this.onError('无法读取摄像头画面，请检查摄像头开关后重试。');
+      }
     }
   }
 }

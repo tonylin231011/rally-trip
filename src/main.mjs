@@ -106,7 +106,7 @@ camera.onPrompt = stage => {
   box.hidden=stage==='stream';
   if(!box.hidden)box.innerHTML=stage==='play'
     ? buttons(button('playVideo','点击开启摄像头画面','primary','camera'))
-    : '<p>没有弹窗？请检查安卓设置中浏览器的相机权限，以及地址栏里本站的摄像头权限。返回后可继续等待。</p>'+buttons(button('basicCamera','试用默认镜头','primary','camera'));
+    : '<p>没有弹窗？请检查设备摄像头开关、系统相机权限，以及地址栏里本站的摄像头权限。返回后可继续等待。</p>'+buttons(button('basicCamera','试用默认镜头','primary','camera'));
 };
 const fallbackControl=()=>matchMedia('(pointer:coarse)').matches||globalThis.RALLY_TOUCH?'touch':'keys';
 const directLabel = () => fallbackControl()==='touch' ? '改用触屏游玩' : '改用按键';
@@ -318,7 +318,7 @@ function cameraError(text) {
   const retry=simple?button('basicCamera','默认镜头重试','primary','camera'):button('motion','重新连接摄像头','secondary','camera');
   const alternative=simple?button('simple','重试前置镜头','secondary','retry'):button('simple','免校准开打','primary','camera');
   modal('cameraError', title('CAMERA', text.includes('权限')?'需要相机权限':'摄像头未连接')+'<p id="deviceError"></p>'+buttons(retry,alternative)+buttons(menuCalibration?button('home','返回选场','secondary','home'):button('direct',directLabel(),'secondary','key')));
-  setText('deviceError', text.includes('权限')?'未获得摄像头权限。请在安卓「设置 → 应用 → 当前浏览器 → 权限」允许相机，再在浏览器地址栏的「网站设置」允许摄像头。':text);
+  setText('deviceError', text.includes('权限')?'请打开设备摄像头开关，并在系统隐私设置和浏览器地址栏的网站权限中允许使用摄像头。':text);
 }
 function calibrate(forMenu = false) {
   menuCalibration = forMenu;
@@ -360,7 +360,17 @@ function onPose({
       return;
     }
     if (screen !== 'play' || panel || !match || !$('rotate').hidden) return;
-    $('live').style.setProperty('--motion', Math.round(activity * 100) + '%');
+    const meter=$('live');
+    const level=Math.max(Math.sqrt(activity), (meter.level||0)*Math.exp(-(now-(meter.last||0))/240));
+    meter.last=now;
+    meter.level=level;
+    meter.style.setProperty('--motion',Math.round(level*100)+'%');
+    if(!$('tracker').hidden && camera.surface){
+      const el=$('tracker'),ctx=el.getContext('2d');
+      ctx.setTransform(-1,0,0,1,el.width,0);
+      ctx.drawImage(camera.surface.canvas,0,0,el.width,el.height);
+      ctx.setTransform(1,0,0,1,0,0);
+    }
     acceptSwing(swing,camera.flow);
     return;
   }
@@ -962,6 +972,10 @@ function updateFrame(now) {
       lost();
       return;
     }
+    if(control==='motion' && camera.simple && camera.blocked){
+      setText('live','检查摄像头开关');
+      return;
+    }
     freeze = control === 'motion' && now - lastPose > 480 && ['toss', 'flight'].includes(match.phase);
     if (freeze) {
       setText('live', camera.simple?'等待摄像头画面':'请保持入镜');
@@ -1002,6 +1016,12 @@ requestAnimationFrame(tick);
 function action(a) {
   var _ref, _document$documentEle, _document$documentEle2;
   switch (a) {
+    case 'viewCamera':
+      if(camera.simple){
+        $('tracker').hidden=!$('tracker').hidden;
+        if($('tracker').hidden)$('tracker').getContext('2d').clearRect(0,0,260,170);
+      }
+      break;
     case 'start':
       if (control === 'motion' && camera.active) launch();else selectInput();
       break;
