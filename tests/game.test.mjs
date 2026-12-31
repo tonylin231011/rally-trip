@@ -442,3 +442,29 @@ test('no shots from scattered low-light sensor noise',()=>{
     }
   }
 });
+
+test('small continuous desktop strokes work across webcam frame rates',()=>{
+ for(const fps of [10,15,24,30,60]){
+  const flow=new FrameMotion(),hits=[];
+  for(let t=0;t<=450;t+=1000/fps){
+   const x=20+Math.min(10,Math.floor(t*.03));
+   const g=flow.read(simpleFrame(x,9,42),t)||flow.takeFallback(t);
+   if(g)hits.push(g.dir);
+  }
+  assert.deepEqual(hits,[-1]);
+ }
+});
+test('simple receivers can return wide serves even near the end of the window',()=>{
+ for(const at of [.55,.45,.3,.15,.05,-.05,-.14]){
+  for(let i=0;i<120;i++){
+   const m=new Match({motion:true,simple:true,hard:i%2},()=>{},seeded(i*77));
+   m.index=1;m.restart();
+   for(let j=0;j<500&&!(m.incoming&&m.left<=at);j++)m.update(.01);
+   assert.ok(m.incoming&&m.f.serve);
+   const g={side:i%3-1,dir:i%3-1,range:.25,power:.74};
+   m.swing(g.dir,g.power,g);while(m.queued)m.update(.002);
+   assert.equal(m.hitter,1);
+   assert.ok(m.f.clearance>0&&legal(m.f.x,m.f.z));
+  }
+ }
+});

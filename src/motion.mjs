@@ -135,7 +135,7 @@ function refine(reader,p,ms){
     down<dy*.16 && rise-dy<dy*.1;
   gesture.cross=!gesture.lift && Math.abs(dx)>Math.max(min*1.6,Math.abs(dy)*1.2) &&
     strokeIntent(path,min).cross;
-  gesture.dir=gesture.lift?0:Math.abs(dx)>Math.max(.25*unit,Math.abs(dy)*.42)?Math.sign(dx):0;
+  gesture.dir=gesture.lift?0:Math.abs(dx)>Math.max((frame?.18:.25)*unit,Math.abs(dy)*.42)?Math.sign(dx):0;
 }
 
 export class SwingReader {
@@ -242,7 +242,7 @@ export class FrameMotion {
   // evidence briefly so the full path wins if another sample arrives.
   takeFallback(now){
     const c=this.candidate;
-    if(!c || now-c.time<88)return;
+    if(!c || now-c.time<(this.path && this.path.length>1 ? 165 : 88))return;
     this.candidate=null;
     if(now-c.time>360 || now-this.last<420)return;
     this.first=null;
@@ -294,13 +294,18 @@ export class FrameMotion {
       count++;sx+=x;sy+=y;
       energy+=Math.abs(curr[i]-prev[i]-offset);
     }
-    this.curr = prev;
-    this.prev = curr;
     const gap = now - this.time;
-    this.time = now;
     // Scattered low-light noise has no solid interior. Strong, narrow
     // contours (e.g. a wrist moving a couple of pixels) can still qualify.
     if(solid<2 && energy<count*28)count=0;
+    // Hold the comparison frame while displacement is below the noise
+    // floor. At 60 fps an edge may move less than one pixel per sample.
+    const minCount=compact ? 10 : 14;
+    if(count>=minCount || gap>=155){
+      this.curr=prev;
+      this.prev=curr;
+      this.time=now;
+    }
     const area = count / (w * h);
     this.activity = Math.min(1, area / .055);
     if (gap > 460 || area > .39) {
@@ -323,7 +328,7 @@ export class FrameMotion {
           power:clamp(.34+range*.9+Math.min(.20,area*5),.38,.89),singlePair:true}};
       }
     }
-    if (count < (compact ? 10 : 14)) {
+    if (count < minCount) {
       if (this.first && now - this.first.t > 130) this.first = null;
       return;
     }
@@ -344,7 +349,7 @@ export class FrameMotion {
     const dx = x - this.first.x,
       dy = y - this.first.y;
     if (now - this.first.t < 32 || now - this.last < 420) return;
-    if (Math.hypot(dx, dy) < .025 && area < (compact ? .010 : .016)) return;
+    if (Math.hypot(dx, dy) < .019 && area < (compact ? .010 : .016)) return;
     const origin = this.first.x - .5;
     this.first = null;
     this.last = now;

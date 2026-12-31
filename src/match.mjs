@@ -318,7 +318,7 @@ export class Match {
       if (precision < .13) z = -6.85;
     } else {
       const pull = -side * clamp(error * 5, -1, 1);
-      x = dir * (2.55 + .95 * precision) + scatter + pull * (this.duel ? 1.46 : .68);
+      x = dir * (2.55 + .95 * precision) + scatter + pull * (this.assisted ? .74 : this.duel ? 1.46 : .68);
       z = -(6.35 + q * 4.13 + error * 3.3);
       if (lob) {
         x = dir * 2.65 + scatter;
