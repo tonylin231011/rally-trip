@@ -899,14 +899,15 @@ function hud() {
   if (wait > 0 && !['point','fault'].includes(m.phase)) {
     setHTML('callout', '<strong>' + Math.ceil(wait) + '</strong><small>' + (handFree ? camera.simple ? '绿圈亮时挥拍，也可按空格或点球场' : '空手挥拍　·　自动跑位' : touch ? '点击左、中、右区域击球' : '←　空格　→　控制线路') + '</small>');
   } else if (m.phase==='point'||m.phase==='fault'){
-    const remaining=Math.max(1,Math.ceil((m.practice?1.12:1.72)-m.t));
+    const remaining=Math.max(1,Math.ceil((m.practice?.84:1.14)-m.t));
     tip=(m.phase==='fault'?'重新发球':'自动继续')+' · '+remaining+' 秒'+(touch?'　轻触跳过':'');
   } else if (m.ready) {
     tip = handFree ? '准备自动抛球' : touch ? '轮到你发球 · 轻触屏幕抛球' : '按空格或点击抛球';
     if(touch&&m.t>1.2)setHTML('callout','<strong>轮到你发球</strong><small>轻触球场任意位置抛球</small>');
   } else if ((m.incoming || myToss) && !m.missed) {
     var _m$f, _m$f2;
-    if (m.queued) tip = myToss?'已接收 · 发球':m.p.sideHit===m.opt.hand?'正手 · 迎球':'反手 · 迎球';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
+    if(m.high && m.f.jump && m.left>=-m.grace){hot=m.timing;tip=m.queued?'腾空扣杀！':hot?'扣杀！':'准备跳起扣杀'}
+    else if (m.queued) tip = myToss?'已接收 · 发球':m.p.sideHit===m.opt.hand?'正手 · 迎球':'反手 · 迎球';else if (m.left < -m.grace) tip = '错过击球点';else if (m.timing) {
       hot = true;
       tip = handFree ? '挥拍！' : touch ? '击球！' : '击球！　←　空格　→';
     } else if (myToss) tip = m.t<.36?(m.opt.hand===1?'左手抛球':'右手抛球'):(m.opt.hand===1?'右手准备扣击':'左手准备扣击');else if (m.left < .89 && opts.guide) tip = (_m$f = m.f) !== null && _m$f !== void 0 && _m$f.volley ? m.intercept.y > 1.68 ? '高球 · 准备扣杀' : '网前 · 准备截击' : (_m$f2 = m.f) !== null && _m$f2 !== void 0 && _m$f2.drop ? '短球 · 向前追' : m.p.sideHit===m.opt.hand?'正手准备':'反手准备';

@@ -659,13 +659,19 @@ export class Arena {
       c.globalAlpha = .18;
       c.drawImage(img, ax, ay, tw, th, -unit * 1.86, -sy * 2.84, unit * 3.72, sy * 3.10);
       c.restore();
+      const elevation=.81*(a.air||0);
+      c.translate(0,-sy*elevation);
+      if(a.slide){
+        c.rotate(.34*a.slideDir*a.slide);
+        c.scale(1+.13*a.slide,1-.17*a.slide);
+      }
       // Align the baked string bed with the projected contact. The sprite
       // camera is orthographic while this court is perspective.
       if(a.contact && a.hitAge<.19){
         const [cx,cy]=this.project(a.contact.x,a.contact.y,a.contact.z);
         const high=a.serve||a.overhead;
         const headX=high?.55*side*flip:(a.volley&&!a.lob?1.06:1.15)*a.swingSide;
-        const headY=high?2.33:1.04;
+        const headY=high?2.33+elevation:1.04;
         const depth=high?.44:a.volley&&!a.lob?.60:.47;
         const tilt=side===1?.35:.16;
         const fade=1-a.hitAge/.19;
@@ -847,6 +853,17 @@ export class Arena {
     if (m.target != null && !['point', 'end'].includes(m.phase)) {
       const x = m.target * ZONE.x;
       this.mark(x, ZONE.z, ZONE.rx, ZONE.rz, '#deff4c', .42);
+    }
+    if(m.p.slide&&!settings.still){
+      const p=m.p,dir=p.slideDir;
+      c.save();c.lineCap='round';
+      for(const z of [-.2,.22]){
+        const from=this.project(p.x-dir*(.65+1.2*p.slide),.02,p.z+z);
+        const to=this.project(p.x-dir*.48,.02,p.z+z);
+        c.strokeStyle='rgba(225,248,255,'+(.48*p.slide)+')';
+        c.lineWidth=4*scale;c.beginPath();c.moveTo(...from);c.lineTo(...to);c.stroke();
+      }
+      c.restore();
     }
     if (settings.guide && m.incoming && m.f && m.t < m.f.time) {
       this.mark(m.f.x, m.f.z, .28 + .34 * (1 - m.t / m.f.time), .42, '#fbff91', .22);

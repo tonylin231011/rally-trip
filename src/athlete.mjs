@@ -304,11 +304,13 @@ export class Player {
     const enhanced=match.lab || (match.opt.enhanced && a.side===1);
     const dive=a.dive,ext=dive?.extension||0,air=dive?.air||0,brace=dive?.brace||0;
     const toward=(dive?.dir||1)*mirror;
-    const baseY=.815+.018*sin(time*5)+.052*run*abs(sin(a.step))-(serve?.164:enhanced?.19:.115)*load+push+.23*jump;
+    const skid=a.slide||0, lead=(a.slideDir||1)*mirror;
+    const leap=a.air||0;
+    const baseY=.81*leap-.235*skid+.815+.018*sin(time*5)+.052*run*abs(sin(a.step))-(serve?.164:enhanced?.19:.115)*load+push+.23*jump;
     const y=baseY*(1-ext)+(.39+.61*air)*ext-.13*(dive?.plant||0);
     const force=enhanced&&swing&&!serve?(a.force||0):0;
     const angle=(hit*(-load*(serve?1.12:enhanced?1.54:1.04)+follow*(block?.33:1.17+.53*force)+reach*(hit<0?-.84:.17))-move*.038)*(1-ext);
-    const lean=(-.03*move+hit*(serve?-.19*load+.22*reach:.09*follow))*(1-ext)-toward*ext*1.31;
+    const lean=-lead*.36*skid+(-.03*move+hit*(serve?-.19*load+.22*reach:.09*follow))*(1-ext)-toward*ext*1.31;
     this.pelvis.position.y = y;
     this.pelvis.rotation.set(.05, angle * .49 + hit*.21*sin(PI*drive), lean * .65);
     this.torso.position.set(0, y, 0);
@@ -334,6 +336,8 @@ export class Player {
       const foot=V(s*(.315+(serve?-.125:.14)*load+.055*reach)+.225*sin(phase)*run*Math.sign(move),
         .13+.213*lift+.235*jump+(rear?.17*follow:0)+(serve?.108*reach:0),
         step*(load+reach)*(serve?1.6:1)+(rear?(serve?.38:-.29):-.1)*follow+.18*sin(phase)*run);
+      if(skid)foot.lerp(V(s*(s===lead?.61:.83),.105,s===lead?-.28:.24),skid);
+      if(leap)foot.lerp(V(.28*s,1.02+(s<0?.26:0),s<0?.56:-.32),leap);
       if(ext)foot.lerp(V(-toward*(s===toward?.58:.81),.14+air*(s===toward?.44:.77),.16+.32*s),ext);
       const knee = joint(hip, foot, V(.39 * s, 0, -1), .395);
       between(thigh, hip, knee);
@@ -345,10 +349,15 @@ export class Player {
       const ht=clamp(swing?a.hitHeight:match.intercept?.y||1,.65,enhanced?1.72:1.45);
       const target=serve?V(.38,1.77,-.27):V(hit*(block?.46:.55),ht+(lob?-.095:0),block?-.51:-.38);
       const take=serve?V(.54,1.38,.23):V(hit*.52,y+(block?.46:.28),block?-.24:.22);
-      if(enhanced && a.live){
+      if(enhanced && a.live&&!serve){
         take.x=clamp(a.live.x*mirror*.55,-.68,.72);
         take.y=clamp(1.22+a.live.y*.48,.63,1.65);
         take.z=clamp(-a.live.z*.44,-.54,.28);
+      }
+      if(leap){
+        target.y+=.81*leap;
+        take.y+=.91*leap;
+        take.z+=.36*leap;
       }
       const finish=serve?V(-.36,y+.10,-.39):block?V(.25*hit,y+.48,-.56):lob?V(.05*hit,1.55,-.51):V(-hit*.31,y+.65,-.41);
       if(enhanced&&!serve){
@@ -405,7 +414,8 @@ export class Player {
       }else if(hit<0&&!serve){
         wrist.lerp(handPath.clone().add(V(-.135,.028,-.015)),clamp(wind+reach+follow*1.8,0,1));
       }else{
-        if(serve && !swing) wrist.copy(tossHand(a.wind));
+        if(leap)wrist.lerp(V(-.45,y+.72-.55*reach,-.36),leap);
+        else if(serve && !swing) wrist.copy(tossHand(a.wind));
         else wrist.lerp(V(-.18,y+.48,-.57),wind);
         wrist.lerp(V(-.26,y+.21,-.31),reach);
         wrist.lerp(V(-.45,y+.32,.17),follow);

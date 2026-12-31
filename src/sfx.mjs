@@ -36,6 +36,7 @@ export class Effects{
     if(k==='swing')this.tick(680,2300,.105,.13,0,v.side,true);
     if(k==='net'){this.tick(950,157,.19,.43,0,0,true);this.tick(126,64,.14,.14)}
     if(k==='feed')this.tick(217,92,.081,.18);
+    if(k==='slide')this.tick(1850,290,.22,.12,0,v.x,true);
     if(k==='launch')this.tick(450,1700,.159,.095,0,v.side,true);
     if(k==='land'){this.tick(135,63,.103,.22,0,v.x);this.tick(1680,275,.22,.13,0,v.x,true)}
     if(k==='hit'&&v.rim){

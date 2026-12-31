@@ -47,3 +47,24 @@ test('dives require a swing and replay keeps only game movement',()=>{
   assert.equal(m.stats.hits,0);
   assert.equal(m.p.dive,null);
 });
+
+test('sprint, dive and overhead alternate without changing the ball path',()=>{
+  const m=new FullMatch({practice:true});
+  const actions=[];
+  let peakSpeed=0;
+  for(let i=0;i<1600&&actions.length<4;i++){
+    if(m.high&&m.f.slide)peakSpeed=Math.max(peakSpeed,Math.abs(m.p.dx));
+    if(m.high&&m.left<=m.sweetSpot&&!m.queued)m.swing(0,1);
+    const before=m.stats.hits;
+    m.update(1/120);
+    if(before===m.stats.hits)continue;
+    const p=m.p;
+    actions.push(p.air>.95?'jump':p.slide>.9?'slide':p.dive?'dive':'drive');
+    if(p.air>.95){
+      assert.ok(p.contact.y>2.9&&m.speed>150);
+      assert.ok(p.overhead);
+    }
+  }
+  assert.ok(peakSpeed>9);
+  assert.deepEqual(actions,['drive','slide','dive','jump']);
+});

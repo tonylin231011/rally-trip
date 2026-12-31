@@ -163,29 +163,33 @@ export class Drill extends Match {
   }
 }
 
-function highFeed(from,endX,depth,speed){
+function highFeed(from,endX,depth,speed,pace=0){
     // Feed to the service box and meet the ball near the baseline. Pick
     // the bounce on the line from launcher to contact, never turn in midair.
     const contactZ=11.2;
-    const z=4.05+(depth-8)*1.25;
+    // Land earlier on fast feeds so the rebound has room to carry forward.
+    const z=pace?3.45+(depth-8)*.52-.44*pace:4.05+(depth-8)*1.25;
     const slope=(endX-from.x)/(contactZ-from.z);
     const x=from.x+slope*(z-from.z);
     const duration=Math.hypot(z-from.z,x-from.x)*3.6/speed;
     const f=flight(from,x,z,duration);
     // Keep a descending approach even at the fastest shallow setting.
-    const g=clamp(10.6/(duration*duration),f.g,48);
+    const rise=pace?.429-.031*pace:.474;
+    const height=pace?3.63-.08*pace:3.65;
+    const down=2*height/rise;
+    const g=pace?Math.max(f.g,2*(down-(from.y-R)/duration)/duration):clamp(10.6/(duration*duration),f.g,48);
     f.clearance+=(g-f.g)*f.tn*(duration-f.tn)/2;
     f.vy+=(g-f.g)*duration/2;f.g=g;
     if(f.clearance<.14){
       const extra=2*(.14-f.clearance)/(f.tn*(duration-f.tn));
       f.g+=extra;f.vy+=extra*duration/2;f.clearance=.14;
     }
-    f.rise=.474;f.height=3.65;
+    f.rise=rise;f.height=height;
     f.afterG=2*f.height/(f.rise*f.rise);
     f.bounceV=f.rise*f.afterG;
     f.second=f.time+2*f.rise;
-    f.contact=f.time+.877;
-    f.resistance=clamp(.77+(speed-90)*.009,.37,.90);
+    f.contact=f.time+(pace?rise*1.845:.877);
+    f.resistance=pace?.49:clamp(.77+(speed-90)*.009,.37,.90);
     f.afterZ=(contactZ-z)*f.resistance/-Math.expm1(-f.resistance*(f.contact-f.time));
     f.afterX=f.afterZ*slope;
     return f;
@@ -245,7 +249,7 @@ export class FullMatch extends Match {
   get inputLimit(){return this.high?this.sweetSpot+.17:super.inputLimit}
   get grace(){return this.high?.056:super.grace}
   swing(dir,power,gesture={}){
-    if(this.high && this.opt.simple)gesture={...gesture,side:this.sideWanted};
+    if(this.high && (this.opt.simple||this.f.jump))gesture={...gesture,side:this.sideWanted};
     return super.swing(dir,power,gesture);
   }
   strike(side,x,z,time,serve,q,style={}){
@@ -257,8 +261,15 @@ export class FullMatch extends Match {
         this.sideWanted=Math.sign(x)||1;
         this.wide=this.duel?Math.abs(x)>2.35:this.stats.tries%3===2;
         const endX=this.sideWanted*(this.wide?4.05:Math.min(3.55,1.72+Math.abs(x)));
-        const speed=this.warp?90+Math.min(12,this.stats.combo*2):this.practice&&this.failures>=2?76:this.opt.hard?102:90;
-        const f=highFeed({...this.ball},endX,clamp(z,7.3,8.8),speed);
+        const pace=clamp(.22+(this.warp?this.stats.combo:this.rally/2)*.115,.22,1);
+        const speed=this.practice&&this.failures>=2?80:(this.opt.hard?107:98)+13*pace;
+        const f=highFeed({...this.ball},endX,clamp(z,7.3,8.8),speed,pace);
+        // A short high ball is an overhead chance. Intercept the existing
+        // curve on its way down, without retargeting or stopping the ball.
+        const turn=this.duel?this.count:this.stats.tries+1;
+        f.jump=!this.wide&&turn%4===0;
+        f.slide=!this.wide&&!f.jump&&Math.abs(endX)>2.6&&turn%2===0;
+        if(f.jump)f.contact=f.time+1.4*f.rise;
         f.sampler=incomingBall;
         style={...style,path:f};
       }
@@ -269,6 +280,10 @@ export class FullMatch extends Match {
       style={...style,path:f};
     }
     super.strike(side,x,z,time,serve,q,style);
+    if(side===-1&&this.f.jump){
+      this.p.overhead=true;
+      this.runTo.x=this.intercept.x-.55*this.opt.hand;
+    }
     if(side===1&&style.path){
       this.contactHold=.006+q*(this.perfect?.023:.010);
       this.reaction=this.opt.hard?.065:.105;
@@ -276,9 +291,29 @@ export class FullMatch extends Match {
   }
   move(a,dt){
     if(a===this.p&&this.high&&this.wide)this.runTo.x=.58*this.sideWanted;
+    const player=a===this.p;
+    const sliding=player&&this.high&&this.f.slide;
+    if(sliding&&this.left>.59)this.runTo.x=0;
+    if(sliding&&this.left<=.59&&!this.queued)this.runTo.x=this.intercept.x-1.14*this.sideWanted;
     super.move(a,dt);
     if(a!==this.p)return;
     advanceDive(this,a,this.high?this.intercept:null);
+    if(this.high&&this.f.jump){
+      a.overhead=true;
+      if(this.left<.32&&!a.leapAt)a.leapAt=this.clock+this.left-.018;
+    }
+    if(sliding&&this.left<.24&&!a.slideAt){
+      a.slideAt=this.clock+this.left;
+      a.slideDir=this.sideWanted;
+      this.emit('slide',{x:a.x});
+    }
+    // The clock keeps running through the return, so landing and recovery
+    // continue even after the ball has changed direction.
+    const air=this.clock-a.leapAt,brake=this.clock-a.slideAt;
+    a.air=a.leapAt?Math.max(0,1-(air/.31)**2):0;
+    a.slide=a.slideAt?Math.max(0,1-(brake/.24)**2):0;
+    if(air>.32)a.leapAt=null;
+    if(brake>.24)a.slideAt=null;
     a.load=this.high?clamp((1.28-this.left)/.96,0,1):0;
     if(this.high&&!this.missed){
       a.wind=Math.max(a.wind,a.load);
