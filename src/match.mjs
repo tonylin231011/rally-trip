@@ -179,6 +179,9 @@ export class Match {
   get target() {
     return this.practice && this.index >= 4 ? [-1, 1, 0, 1, -1, 0][this.index - 4] : null;
   }
+  get sweetSpot() {
+    return this.opt.motion ? .145 : .065;
+  }
   get timing() {
     return this.left <= this.window && this.left >= -this.grace;
   }
@@ -299,7 +302,7 @@ export class Match {
     const smash = volley && !lob && !angle && this.ball.y > 1.68;
     // A camera marks the start of the forward swing. The racket reaches
     // the contact zone later. Keyboard presses already describe contact.
-    const error = at - (this.opt.motion && gesture.range!=null ? .145 : .065);
+    const error = at - (gesture.range != null ? this.sweetSpot : .065);
     const precision = clamp(1 - Math.abs(error) / (error > 0 ? this.window + .05 : this.grace + .07), this.assisted ? .26 : 0, 1);
     const perfect = Math.abs(error) < .058;
     const q = (.12 + .88 * power) * (.67 + .33 * precision);
@@ -445,7 +448,8 @@ export class Match {
     const a = side === 1 ? this.p : this.cpu,
       recv = side === 1 ? this.cpu : this.p;
     this.hitter = side;
-    this.contactHold=side===1 ? .028+.026*q : 0;
+    // A soft block releases quickly. A centred drive carries more weight.
+    this.contactHold=side===1 ? .016+.029*q+ (this.perfect ? .024*q : 0) : 0;
     a.lob = !!style.lob;
     a.volley = !!style.volley;
     a.overhead = !!style.smash;
@@ -505,6 +509,7 @@ export class Match {
     this.speed = Math.round(3.6 * Math.hypot(f.vx, f.vz));
     if (side === 1) this.stats.fast = Math.max(this.stats.fast, this.speed);
     this.emit('hit', {
+      sweet: side===1 && this.perfect,
       side,
       q,
       serve,
@@ -651,11 +656,14 @@ export class Match {
     this.move(this.p, dt);
     this.move(this.cpu, dt);
     if (this.phase === 'point' || this.phase === 'fault') {
-      if (this.t > (this.practice ? 1.12 : 1.72)) this.advance();
+      const rest = this.practice ? (this.winner===1 ? .78 : 1.12)
+        : this.phase==='fault' ? 1.14 : this.warp ? 1.34 : 1.52;
+      if (this.t > rest) this.advance();
       return;
     }
     if (this.phase === 'setup') {
-      if ((this.practice || this.warp) && this.t > .94) {
+      const feed = this.practice && this.index>0 ? .62 : .94;
+      if ((this.practice || this.warp) && this.t > feed) {
         this.ball = {
           x: -1.12,
           z: -11.7,

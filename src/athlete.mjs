@@ -339,6 +339,11 @@ export class Player {
       const ht=clamp(swing?a.hitHeight:match.intercept?.y||1,.65,1.45);
       const target=serve?V(.38,1.77,-.27):V(hit*(block?.46:.55),ht+(lob?-.095:0),block?-.51:-.38);
       const take=serve?V(.54,1.38,.23):V(hit*.52,y+(block?.46:.28),block?-.24:.22);
+      if(match.lab && a.live){
+        take.x=clamp(a.live.x*mirror*.55,-.68,.72);
+        take.y=clamp(1.22+a.live.y*.48,.63,1.65);
+        take.z=clamp(-a.live.z*.44,-.54,.28);
+      }
       const finish=serve?V(-.36,y+.10,-.39):block?V(.25*hit,y+.48,-.56):lob?V(.05*hit,1.55,-.51):V(-hit*.31,y+.65,-.41);
       const arc=sin(PI*drive);
       const through=sin(PI*clamp(age/.20,0,1))*(swing?1:0);
@@ -365,6 +370,14 @@ export class Player {
         }
         if(swing)aim.copy(impact).lerp(end,ease(age/(block?.105:.20))).lerp(V(.54,.77,-.32),ease((age-.265)/.30));
         aim.z-=through*.89;
+        if(match.lab && a.contact && age<.145){
+          const at=a.contact;
+          const center=V((at.x-a.x)*mirror,at.y,at.z-a.z);
+          const unit=aim.clone().normalize();
+          const aligned=center.addScaledVector(unit,a.rim?-.806:-.604);
+          aligned.z+=.046*sin(PI*age/.145);
+          wrist.lerp(aligned,1-ease(age/.145));
+        }
         this.racket.position.copy(wrist);
         this.racket.quaternion.setFromUnitVectors(up,aim.normalize());
         this.racket.rotateY((lob?.38:.12)*hit*(wind+reach)-.4*follow);

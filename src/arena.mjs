@@ -590,7 +590,7 @@ export class Arena {
   }
   drawActors(m) {
     const c = this.ctx;
-    for (const a of [m.cpu, m.p]) {
+    for (const a of m.lab?[m.p]:[m.cpu, m.p]) {
       const side = a.side,
         img = this.actors[side === 1 ? 0 : 1],
         flip = side === 1 ? m.opt.hand : 1;
@@ -666,11 +666,12 @@ export class Arena {
     }
     if (k === 'hit') {
       this.trail = [];
-      this.kick = v.side === 1 ? v.q * .072 : 0;
+      this.kick = v.side === 1 ? v.q * (v.sweet ? .106 : .062) : 0;
       this.pulses.push({
         age: 0,
         position: v.position,
         hit: true,
+        sweet: v.sweet,
         strength: v.side===1 ? v.q : .45
       });
       const col = v.side < 0 ? '#94e8ff' : v.q > .73 ? '#e4ff3f' : '#fff';
@@ -736,7 +737,8 @@ export class Arena {
       const base = this.project(0, 0, -16)[1];
       this.sky.style.height = base + 1 + 'px';
       this.p.pose(m.p, m, m.opt.hand);
-      this.cpu.pose(m.cpu, m, 1);
+      this.cpu.root.visible=this.feet[1].visible=!m.lab;
+      if(!m.lab)this.cpu.pose(m.cpu, m, 1);
       this.feet[0].position.set(m.p.x, .008, m.p.z);
       this.feet[1].position.set(m.cpu.x, .008, m.cpu.z);
       this.surround.pulse(this.index, m.phase === 'point' && m.winner === 1 ? Math.max(0, sin(m.t * 5)) : 0);
@@ -815,6 +817,22 @@ export class Arena {
         c.globalAlpha = 1 - a;
         const [u, v] = this.project(x, y, z);
         const radius = (p.hit ? (6 + 39 * a) * (.58 + .82*p.strength) : 5 + 47 * a) * scale * 18 / (cam.position.z - z);
+        if (p.sweet && a < .55) {
+          const burst = Math.sqrt(a/.55);
+          ring(c,u,v,radius*1.32,radius*1.32,'#fff',scale*4*(1-burst));
+          c.save();
+          c.translate(u,v);
+          c.lineWidth=2*scale;
+          c.strokeStyle='#edff85';
+          c.beginPath();
+          for(let j=0;j<8;j++){
+            c.rotate(Math.PI/4);
+            c.moveTo(radius*1.5,0);
+            c.lineTo(radius*(1.5+(j%2?.6:1.15)*(1-burst)),0);
+          }
+          c.stroke();
+          c.restore();
+        }
         ring(c, u, v, radius, radius * (p.hit ? 1 : .36), p.hit ? (p.strength>.8?'#e4ff3f':'#ffffdb') : p.good ? '#c8ff64' : '#ff7861', 2.1 * scale);
       }
       this.flares = this.flares.filter(p => (p.age += dt) < p.life);
@@ -909,8 +927,11 @@ export class Arena {
     c.stroke();
     c.restore();
     if (settings.guide && m.left < .69 && !m.missed && !(m.phase === 'toss' && m.server === -1)) {
-      const f = clamp(Math.abs(m.left - .065) / .64, 0, 1);
-      ring(c, u, v, r + (8 + f * 36) * scale, r + (8 + f * 36) * scale, m.timing ? m.left < -.01 ? '#ff9866' : Math.abs(m.left - .065) < .058 ? '#fff' : '#e6ff36' : '#ffffffbd', 3 * scale);
+      const delta=m.left-(m.sweetSpot || .065);
+      const f = clamp(Math.abs(delta) / .64, 0, 1);
+      const sweet=m.timing && Math.abs(delta)<(m.lab?.047:.058);
+      const radius=r+(8+f*36)*scale;
+      ring(c,u,v,radius,radius,m.timing ? sweet ? '#fff' : delta<0 ? '#ff9866' : '#e6ff36' : '#ffffffbd',(sweet?4.5:3)*scale);
     }
   }
 }

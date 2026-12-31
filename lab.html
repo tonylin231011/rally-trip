@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>挥拍去旅行 · 手感实验场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#214366;color:white;font:14px system-ui;overflow:hidden;user-select:none}#sky,canvas{position:absolute;width:100%;height:100%;object-fit:cover;touch-action:none}#fx{pointer-events:none}header,footer,aside,pre,#cue,#report{position:absolute;background:#091b34e8;border:1px solid #ffffff26;border-radius:16px;padding:12px 16px;box-shadow:0 6px 25px #091b3422}header{left:2%;top:3%;display:flex;gap:18px;align-items:center}b{color:#ddff61}strong{font:italic 900 18px Arial;letter-spacing:-.5px}#report{right:2%;top:3%;text-align:right;line-height:1.6}#cue{left:50%;transform:translateX(-50%);top:4%;font-weight:700;white-space:nowrap}footer{bottom:2%;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:7px;white-space:nowrap}button,select{border:0;border-radius:10px;background:#253e58;color:white;padding:10px 13px;font:inherit;cursor:pointer}button:hover,button.on,#play{background:#ddff61;color:#10203a}aside{bottom:13%;left:2%;width:226px;line-height:1.7}label{display:block;margin:9px 0}select,input[type=range]{width:100%;accent-color:#dfff65}small{color:#c9daec}pre{right:2%;top:15%;line-height:1.65;font-size:12px;pointer-events:none}video{position:absolute;right:2%;bottom:15%;width:14%;border-radius:12px;transform:scaleX(-1)}@media(max-width:950px),(max-height:560px){header,footer,aside,pre,#report,#cue{font-size:11px;padding:6px}header strong{display:none}aside{max-height:72%;overflow:auto;width:176px}button,select{padding:7px}pre{font-size:10px;top:20%}}
+</style>
+<img id="sky" alt=""><canvas id="court"></canvas><canvas id="fx"></canvas>
+<header><strong>RALLY <b>LAB</b></strong> 手感实验场 <span id="score"></span></header>
+<div id="report">雪峰晨光 · 单人训练</div><div id="cue">选择操作方式，开始接球</div>
+<aside id="panel"><b>发球机</b><label>球速　<output id="pace">60</output> km/h<input id="speed" type="range" min="48" max="72" value="60"></label>
+<label>落点<select id="lane"><option value="alternate">正反手交替</option><option value="1">右路</option><option value="-1">左路</option></select></label>
+<label>落点深度<select id="depth"><option value="8">标准</option><option value="7">浅球</option><option value="9">深球</option></select></label>
+<label>惯用手<select id="hand"><option value="1">右手</option><option value="-1">左手</option></select></label>
+<small>白圈时击球，A S D 控制方向。Shift 轻挡，W 重击，↑ 挑高。也可点按或滑动球场。</small></aside>
+<video hidden muted playsinline></video><pre hidden id="log"></pre>
+<footer><button id="play">开始练习</button><button id="cam">手腕体感</button><button id="simple">免校准</button><button id="keys" class="on">按键 / 触屏</button><button id="machine">发球机</button><button id="effects">特效关</button><button id="sound" class="on">声音开</button><button id="debug">调试</button></footer>
+<script type="module" src="src/lab.mjs"></script></html>

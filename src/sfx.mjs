@@ -33,6 +33,13 @@ export class Effects{
   }
   play(k,v={}){
     if(!this.enabled||!this.ctx)return;
+    if(k==='swing')this.tick(680,2300,.105,.13,0,v.side,true);
+    if(k==='net'){this.tick(950,157,.19,.43,0,0,true);this.tick(126,64,.14,.14)}
+    if(k==='feed')this.tick(217,92,.081,.18);
+    if(k==='hit'&&v.rim){
+      this.tick(3460,520,.052,.49,0,v.position.x,true);
+      this.tick(944,461,.065,.23,0,v.position.x);return;
+    }
     if(k==='hit'){
       const x=v.position.x,p=(v.side===1?1:.6)*(.24+.88*v.q);
       this.tick(195+v.q*212,81,.143,.7*p,0,x);
@@ -41,6 +48,12 @@ export class Effects{
       if(v.side===1){
         this.tick(246+58*v.q,138,.098,.39*p,0,x);
         this.tick(2900,740,.027,.53*p,0,x,true);
+      }
+      if(v.sweet){
+        // Brief string snap followed by the lower frame resonance.
+        this.tick(4620,1670,.034,.42*p,0,x,true);
+        this.tick(786,568,.122,.22*p,.004,x);
+        this.tick(148,73,.138,.32*p,.011,x);
       }
       if(v.side===1 && v.q>.5){
         const force=(v.q-.5)*2;
@@ -51,7 +64,7 @@ export class Effects{
     }
     if(k==='bounce'){this.tick(412,117,.131,.29,0,v.x);this.tick(1290,510,.06,.23,0,v.x,true)}
     if(k==='early')this.tick(564,2730,.155,.12,0,0,true);
-    if(k==='armed')this.tick(480,1460,.085,.058,0,0,true);
+    if(k==='armed')this.tick(430,1850,.105,.11,0,0,true);
     if(k==='toss')this.tick(218,652,.16,.09);
     if(k==='click')this.tick(920,530,.078,.16);
     if(k==='swap'){this.tick(469,2300,.23,.16,0,0,true);this.tick(681,421,.123,.18,.04)}
