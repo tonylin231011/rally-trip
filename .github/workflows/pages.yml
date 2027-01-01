@@ -21,11 +21,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test tests/game.test.mjs
+      - run: node --test tests/game.test.mjs tests/impact.test.mjs tests/lab.test.mjs tests/full.test.mjs
       - name: Prepare static site
         run: |
           mkdir _site
-          cp index.html style.css _site/
+          cp index.html lab.html style.css _site/
           node tablet.cjs _site/tablet.html
           cp -r assets src vendor _site/
           touch _site/.nojekyll
@@ -48,6 +48,8 @@ jobs:
           grep -q 'RALLY TRIP' /tmp/rally-home.html
           curl -fsSL --retry 6 --retry-all-errors --retry-delay 4 "$base/tablet.html?rev=$GITHUB_SHA" -o /tmp/rally-tablet.html
           cmp _site/tablet.html /tmp/rally-tablet.html
+          curl -fsSL --retry 6 --retry-all-errors --retry-delay 4 "$base/lab.html?rev=$GITHUB_SHA" -o /tmp/rally-lab.html
+          cmp lab.html /tmp/rally-lab.html
           curl -fsSL "$base/src/main.mjs" -o /tmp/rally-main.mjs
           curl -fsSL "$base/assets/hero0.png" -o /tmp/rally-hero.png
           cmp assets/hero0.png /tmp/rally-hero.png

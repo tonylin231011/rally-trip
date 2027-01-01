@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Drill,DriveReader,returnBall,incomingBall} from '../src/drill.mjs';
-function simulate(n,{speed=60,depth=8,power=.75,error=0,dir=0,wrong=false,motion=false}={}){
+function simulate(n,{speed=60,depth=8,power=.75,error=0,dir=0,wrong=false,motion=false,saves='mixed',slice=false,lob=false}={}){
  const events=[];
  const m=new Drill((k,v)=>events.push({k,...v}));
- m.speedSetting=speed;m.depth=depth;m.opt.motion=motion;
+ m.speedSetting=speed;m.depth=depth;m.opt.motion=motion;m.saves=saves;
  let attempted=0;
  for(let i=0;i<n*900&&m.count<=n;i++){
    m.update(1/120);
    if(m.incoming&&attempted<m.count&&m.left<=m.sweetSpot+error){
      attempted=m.count;
      const f=m.f;
-     m.swing(dir,power,{side:m.sideWanted*(wrong?-1:1)});
+     m.swing(dir,power,{side:m.sideWanted*(wrong?-1:1),slice,lift:lob});
      if(wrong)assert.equal(m.f,f);
    }
  }
@@ -155,4 +155,67 @@ test('power timing and direction affect output',()=>{
  assert.ok(hit({dir:-1}).x<hit({dir:1}).x);
  assert.ok(hit({error:.13}).rim);
  assert.ok(hit({error:.08}).x<hit({error:-.06}).x);
+});
+test('sweet-spot swing contacts immediately instead of waiting for animation',()=>{
+ for(const motion of [false,true]){
+  const m=new Drill(()=>{});m.opt.motion=motion;m.saves='never';m.feed();
+  while(m.left>m.sweetSpot+.004)m.update(.002);
+  while(m.left>m.sweetSpot)m.update(.004);
+  const t=m.clock;m.swing(0,.8,{side:m.sideWanted});
+  assert.equal(m.pending.at,m.t);
+  let n=0;while(!m.p.contact&&n++<5)m.update(.004);
+  assert.ok(m.p.contact&&m.clock-t<.03);
+ }
+});
+test('showcase cycle alternates normal, slide, smash and dive with real actions',()=>{
+ const events=[];
+ const m=new Drill((k,v)=>events.push({k,...v}));m.saves='showcase';m.opt.motion=true;
+ const peak={slide:0,air:0,dive:0};let attempted=0,hits=0;
+ for(let i=0;i<15000&&hits<12;i++){
+  m.update(1/120);
+  peak.slide=Math.max(peak.slide,m.p.slide);peak.air=Math.max(peak.air,m.p.air);
+  if(m.p.dive)peak.dive=Math.max(peak.dive,m.p.dive.extension||0);
+  if(m.incoming&&attempted<m.count&&m.left<=m.sweetSpot){attempted=m.count;m.swing(0,1,{side:m.sideWanted})}
+  hits=events.filter(v=>v.k==='hit').length;
+ }
+ assert.deepEqual(events.filter(v=>v.k==='feed').slice(0,8).map(v=>v.action),
+  ['normal','slide','smash','dive','normal','slide','smash','dive']);
+ const got=events.filter(v=>v.k==='hit');assert.equal(got.length,12);
+ const slides=got.filter(v=>v.action==='slide'),smash=got.filter(v=>v.action==='smash'),dives=got.filter(v=>v.action==='dive');
+ assert.equal(slides.length,3);assert.ok(slides.every(v=>v.save&&(v.shot==='正手'||v.shot==='反手')));
+ assert.ok(smash.every(v=>v.overhead&&v.shot==='腾空扣杀'&&v.position.y>2.9&&v.speed>195));
+ assert.ok(dives.every(v=>v.save&&!v.overhead));
+ assert.ok(peak.slide>.95&&peak.air>.95&&peak.dive>.99);
+});
+test('slice, lob and smash produce distinct speeds and landing depths',()=>{
+ const d=simulate(1,{power:.7,saves:'never'}).hits[0];
+ const s=simulate(1,{power:.7,saves:'never',slice:true}).hits[0];
+ const l=simulate(1,{power:.7,saves:'never',lob:true}).hits[0];
+ assert.ok(d&&s&&l);
+ assert.ok(s.slice&&s.shot==='切削放短'&&s.speed<d.speed&&s.z>d.z+2);
+ assert.ok(l.lob&&l.shot==='挑高球'&&l.speed<d.speed);
+ const sm=simulate(1,{power:1,saves:'smash'}).hits[0],hard=simulate(1,{power:1,saves:'never'}).hits[0];
+ assert.ok(sm.overhead&&sm.speed>hard.speed&&sm.speed>200);
+});
+test('camera reader separates a downward chop from a forward drive',()=>{
+ const read=pts=>{const r=new DriveReader();let out;for(const [i,x,y,z] of pts)out=r.read({stamp:i*1000/60,x,y,z},1)||out;return out};
+ const chop=read([[0,.6,0,0],[1,.6,-.08,0],[2,.6,-.16,0],[3,.6,-.24,0],[4,.6,-.32,0]]);
+ const drive=read([[0,.6,0,0],[1,.55,.02,.06],[2,.5,.02,.12],[3,.44,.02,.19],[4,.38,.02,.25]]);
+ assert.ok(chop?.slice);assert.ok(drive&&!drive.slice);
+});
+test('five-minute mixed feed loop stays finite without runaway physics',()=>{
+ const m=new Drill(()=>{});m.saves='showcase';m.opt.motion=true;
+ const attempted=new Set();let swings=0;
+ for(let i=0;i<5*60*120;i++){
+  if(i%2400===0){m.speedSetting=[48,72,90,104][i/2400%4];m.depth=[7,8,9][i/2400%3]}
+  m.update(1/120);
+  if(m.ball){
+   assert.ok(Number.isFinite(m.ball.x+m.ball.y+m.ball.z));
+   assert.ok(Math.abs(m.ball.x)<11&&m.ball.y>-2&&m.ball.y<8);
+  }
+  if(m.incoming&&!attempted.has(m.count)&&m.count%5!==3&&m.left<=m.sweetSpot){
+   attempted.add(m.count);m.swing(0,.75,{side:m.sideWanted});swings++;
+  }
+ }
+ assert.ok(swings>50&&m.count>60);
 });

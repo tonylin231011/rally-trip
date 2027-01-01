@@ -1,12 +1,13 @@
 {
   "name": "rally-trip",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "private": true,
   "description": "挥拍去旅行 · 本机摄像头体感网球",
   "scripts": {
     "start": "node serve.mjs --open",
     "build": "node build.mjs",
-    "test": "node --test tests/game.test.mjs",
+    "test": "node --test tests/game.test.mjs tests/impact.test.mjs tests/lab.test.mjs tests/full.test.mjs",
+    "test:lab": "node --test tests/lab.test.mjs",
     "test:browser": "node tests/devices.e2e.cjs && node tests/devices.e2e.cjs --webgl && node tests/simple.e2e.cjs && node tests/simple.e2e.cjs --direct && node tests/hands.e2e.cjs && node tests/motion.e2e.cjs && node tests/motion.e2e.cjs --left && node tests/play.e2e.cjs && node tests/warp.e2e.cjs && node tests/serve.e2e.cjs",
     "test:perf": "node tests/perf.cjs",
     "bundle": "node bundle.cjs && node tablet.cjs tablet.html"

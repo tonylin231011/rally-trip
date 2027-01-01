@@ -43,6 +43,24 @@ export class Effects{
       this.tick(3460,520,.052,.49,0,v.position.x,true);
       this.tick(944,461,.065,.23,0,v.position.x);return;
     }
+    if(k==='hit'&&v.slice){
+      const x=v.position.x,q=v.q;
+      // Long brush across the strings, little ball body: clearly a cut shot.
+      this.tick(4250+900*q,1480,.086,.27+.38*q,0,x,true,.0008);
+      this.tick(305,132,.118,.2+.22*q,.001,x,false,.0012);
+      this.tick(965,285,.052,.1+.14*q,.002,x,true);
+      return;
+    }
+    if(k==='hit'&&v.overhead){
+      const x=v.position.x,q=v.q;
+      // Higher, harder string snap with a short low thump for the smash.
+      this.tick(4700+1300*q,820,.035,.4+.52*q,0,x,true,.0006);
+      this.tick(222+92*q,88,.122,.44+.45*q,.001,x);
+      this.tick(1650,390,.072,.3+.38*q,.002,x,true);
+      this.tick(92,48,.19,.22+.5*q,.006,x);
+      if(v.sweet)this.tick(790,520,.062,.24,.002,x);
+      return;
+    }
     if(k==='hit'){
       if(v.stroke!=null){
         const x=v.position.x,q=v.q;

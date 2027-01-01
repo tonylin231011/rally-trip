@@ -25,11 +25,15 @@ export class DriveReader {
     const forward=dz>.19&&dy>-.13&&dz/dt>1.55;
     const drive=inward>.155&&inward/dt>1.65;
     const rise=dy>.32&&dy/dt>2.25&&Math.abs(dx)<dy*.55;
-    if(!prepared||(!drive&&!forward&&!rise&&!legacy))return;
-    if(inward<-.09&&!forward&&!rise)return;
-    if(!drive&&!forward&&!rise&&legacy.side!==side)return;
+    // A pronounced high-to-low chop is a slice. A normal drive keeps priority
+    // when the wrist moves both forward and down.
+    const chop=dy<-.28&&-dy/dt>2.6&&Math.abs(dx)<-dy*1.25;
+    if(!prepared||(!drive&&!forward&&!rise&&!chop&&!legacy))return;
+    if(inward<-.09&&!forward&&!rise&&!chop)return;
+    if(!drive&&!forward&&!rise&&!chop&&legacy.side!==side)return;
     this.active={side,stamp:pt.stamp,power:Math.max(power,legacy?.power||0),
-      dir:clamp(dx/(.36+Math.max(0,dz)), -1,1),lift:rise&&dy>.49};
+      dir:clamp(dx/(.36+Math.max(0,dz)), -1,1),lift:rise&&dy>.49,
+      slice:chop&&!drive&&!forward};
     return this.active;
   }
 }
@@ -62,6 +66,7 @@ export class Drill extends Match {
     this.lane='alternate';
     this.saves='mixed';
     this.depth=8;
+    this.action='normal';
     this.chain=this.best=this.count=0;
     this.clock=2;
     this.resetFeed(.55);
@@ -69,75 +74,117 @@ export class Drill extends Match {
   resetFeed(delay){
     this.phase='setup';this.ball=null;this.t=-delay;this.intercept=null;
     this.missed=false;this.pending=null;
+    this.p.leapAt=this.p.slideAt=null;this.p.air=this.p.slide=0;
     this.sideWanted=this.lane==='alternate'?(this.count%2?-1:1)*this.opt.hand:Number(this.lane);
+  }
+  pickAction(){
+    if(this.saves==='always')return 'dive';
+    if(this.saves==='slide')return 'slide';
+    if(this.saves==='smash')return 'smash';
+    if(this.saves==='showcase')return ['normal','slide','smash','dive'][this.count%4];
+    return this.saves==='never'?'normal':this.count%3===2?'dive':'normal';
   }
   feed(){
     const side=this.sideWanted;
-    this.wide=this.saves==='always'||(this.saves==='mixed'&&this.count%3===2);
-    this.p.dive=null;
+    const action=this.action=this.pickAction();
+    this.wide=action==='dive';
+    this.p.dive=this.p.leapAt=this.p.slideAt=null;this.p.air=this.p.slide=0;
     const from={x:0,y:2.05,z:-11};
-    const f=this.f=highFeed(from,side*(this.wide?4.05:3.55),this.depth,this.speedSetting);
+    const edge=action==='dive'?4.05:action==='slide'?4.55:3.55;
+    const f=this.f=action==='smash'?smashFeed(from,side,this.depth,this.speedSetting):
+      highFeed(from,side*edge,this.depth,this.speedSetting);
     this.intercept=incomingBall(f,f.contact);
     this.p.sideHit=side;
     this.ball=from;this.hitter=-1;this.phase='flight';this.t=0;
-    this.count++;this.emit('feed',{side,wide:this.wide,speed:Math.round(3.6*Math.hypot(this.f.vx,this.f.vz))});
+    this.count++;
+    this.emit('feed',{side,wide:this.wide,action,speed:Math.round(3.6*Math.hypot(f.vx,f.vz))});
   }
-  get sweetSpot(){return this.opt.motion?.098:.048}
+  get sweetSpot(){return this.opt.motion?.048:.046}
   get window(){return this.sweetSpot+.128}
   get grace(){return .056}
   swing(dir,power,g={}){
     if(this.pending||this.p.hitAge<.39)return;
-    // Frame differencing cannot distinguish the racket hand from a moving torso.
-    const side=this.opt.simple?this.sideWanted:g.side||this.sideWanted;
+    // Frame differencing cannot distinguish the racket hand from a moving
+    // torso. An overhead smash has no forehand/backhand side.
+    const jump=!!this.f?.jump;
+    const side=this.opt.simple||jump?this.sideWanted:g.side||this.sideWanted;
     const error=this.left-this.sweetSpot;
     this.emit('swing',{side,dir,power,error});
     this.p.live=null;
     if(!this.incoming||this.missed||error>.17||this.left<-.056||side!==this.sideWanted){
       this.whiff(side);return;
     }
-    const lead=clamp(this.left*.53,0,.039);
-    this.pending={side,dir,power,g,error,start:this.t,at:Math.max(this.t,this.f.contact-lead)};
+    // Contact is immediate at the sweet spot. Only an early swing is eased
+    // toward the ball, and never by more than 26 ms.
+    const lead=clamp(Math.max(0,this.left-(jump?.02:this.sweetSpot))*.34,0,.026);
+    this.pending={side,dir,power,g,error,start:this.t,at:lead>0?Math.max(this.t,this.f.contact-lead):this.t};
     this.p.sideHit=side;
   }
   whiff(side){
-    Object.assign(this.p,{hitAge:0,swingSide:side,hitHeight:1,contact:null});
+    Object.assign(this.p,{hitAge:0,swingSide:side,hitHeight:1,contact:null,overhead:false});
     this.emit('miss',{side});
   }
   contact(){
     const {g,side,dir,power,error}=this.pending;
     this.pending=null;
-    const b=this.ball,p=this.p;
+    const b=this.ball,p=this.p,jump=!!this.f.jump;
     const stretch=p.dive?.extension||0;
-    if(Math.abs(b.x-p.x-side*(1.14+.48*stretch))>.34+.32*stretch||Math.abs(b.z-p.z+.47)>1.32||b.y<.27||b.y>1.81){
+    const arm=jump?.55*this.opt.hand:side*(1.14+.48*stretch);
+    const wide=jump?Math.abs(b.x-p.x-arm)>.72||Math.abs(b.z-p.z+.47)>1.32:
+      Math.abs(b.x-p.x-arm)>.34+.32*stretch||Math.abs(b.z-p.z+.47)>1.32;
+    const high=jump?(b.y<2.3||b.y>3.72):(b.y<.27||b.y>1.9);
+    if(wide||high){
       this.whiff(side);return;
     }
     const q=clamp(g.power??power,.06,1);
-    const rim=Math.abs(error)>.12,sweet=Math.abs(error)<.059;
+    const rim=!jump&&Math.abs(error)>.12,sweet=Math.abs(error)<.059;
+    const lob=!jump&&!!g.lift,slice=!jump&&!lob&&!!g.slice;
     const u=rim?q*.53:q;
-    const x=clamp((g.dir??dir)*2.68-side*error*15,-4.65,4.65);
-    const z=-(4.85+5.15*u+(sweet?.32:0));
-    const lob=!!g.lift;
-    const f=drivePath(b,x,z,u,sweet,rim,lob);
-    this.f=f;
+    const x=jump?clamp((g.dir??dir)*3.25-side*error*8,-4.35,4.35):
+      clamp((g.dir??dir)*2.68-side*error*15,-4.65,4.65);
+    const z=jump?-(5.45+1.8*u+(sweet?.3:0)):slice?-(3.55+3.7*u):-(4.85+5.15*u+(sweet?.32:0));
+    const f=this.f=jump?smashPath(b,x,z,u,sweet):drivePath(b,x,z,u,sweet,rim,lob,slice);
     this.hitter=1;this.t=0;this.hold=.006+u*(sweet?.023:.010);
-    Object.assign(p,{hitAge:0,swingSide:side,hitHeight:b.y,contact:{...b},lob,rim,force:u});
+    const shot=jump?'腾空扣杀':lob?'挑高球':slice?'切削放短':side===this.opt.hand?'正手':'反手';
+    const saved=!!stretch||(this.action==='slide'&&p.slide>.25);
+    Object.assign(p,{hitAge:0,swingSide:side,hitHeight:b.y,contact:{...b},overhead:jump,lob,slice,rim,force:u});
     this.speed=Math.round(3.6*Math.hypot(f.vx,f.vz)*(1+f.drag));
-    this.emit('hit',{side:1,stroke:side,save:!!stretch,q:u,sweet,rim,x,z,error,speed:this.speed,position:{...b}});
+    this.emit('hit',{side:1,stroke:side,shot,action:this.action,save:saved,overhead:jump,slice,lob,q:u,power:q,sweet,rim,x,z,error,speed:this.speed,position:{...b}});
   }
   step(dt){
     if(this.hold>0){this.hold-=dt;return}
-    const p=this.p;
+    const p=this.p,action=this.action;
     this.clock+=dt;this.t+=dt;p.hitAge+=dt*(p.contact?1.08+.24*(p.force||0):1.18);
-    const dest=this.incoming?this.intercept:null;
-    const dx=(dest?(this.wide?.58*this.sideWanted:dest.x-1.14*this.sideWanted):0)-p.x;
+    const dest=this.incoming?this.intercept:null,jump=!!(dest&&this.f.jump);
+    // Meet the ball at the scheduled contact instant, not at a fixed spot.
+    // Without this, an instant sweet-spot return would check the racket
+    // against the ball's position from one frame earlier.
+    const meeting=dest?incomingBall(this.f,this.pending?this.pending.at:Math.max(this.t,this.f.contact)):null;
+    const target=dest?(jump?meeting.x-.55*this.opt.hand:this.wide?.58*this.sideWanted:meeting.x-1.14*this.sideWanted):0;
+    const dx=target-p.x;
     // Step into an early drive or retreat with the final part of a deep bounce.
-    const reach=dest?clamp(incomingBall(this.f,this.pending?this.pending.at:Math.max(this.t,this.f.contact)).z-dest.z,-.44,.51):0;
+    const reach=dest&&!jump?clamp(meeting.z-dest.z,-.44,.51):0;
     const dz=(dest?dest.z+.47+reach:11.7)-p.z;
-    const sprint=this.incoming?15:6;
-    p.dx=clamp(dx*sprint,-7.8,7.8);p.dz=clamp(dz*sprint,-6,6);
+    const sprint=this.incoming?15:6,top=action==='slide'?12:jump?11:7.8;
+    p.dx=clamp(dx*sprint,-top,top);p.dz=clamp(dz*sprint,-6,6);
     if(p.hitAge<.19)p.dx=p.dz=0;
     p.x+=p.dx*dt;p.z+=p.dz*dt;p.step+=dt*Math.hypot(p.dx,p.dz)*3;
     advanceDive(this,p,dest);
+    if(jump&&!p.leapAt&&this.left<=.32)p.leapAt=this.clock+this.left-.155;
+    if(p.leapAt!=null){
+      const air=this.clock-p.leapAt;
+      p.air=Math.max(0,1-(air/.31)**2);
+      if(air>.31){p.leapAt=null;p.air=0}
+    }
+    if(dest&&action==='slide'&&!this.wide&&!p.slideAt&&this.left<=.24){
+      p.slideAt=this.clock+this.left-.08;p.slideDir=this.sideWanted;
+      this.emit('slide',{x:p.x,side:this.sideWanted});
+    }
+    if(p.slideAt!=null){
+      const brake=this.clock-p.slideAt;
+      p.slide=Math.max(0,1-(brake/.27)**2);
+      if(brake>.27){p.slideAt=null;p.slide=0}
+    }
     // Start loading during flight. Keep the live wrist responsive and the
     // input-to-contact schedule independent of this anticipatory pose.
     const prep=clamp((1.28-this.left)/.96,0,1);
@@ -212,23 +259,58 @@ function highFeed(from,endX,depth,speed){
     return f;
 }
 
-function drivePath(b,x,z,u,sweet,rim,lob){
-    const time=(b.z-z)/(14+25*u+(sweet?2*u:0))+(lob?.62:0);
+function smashFeed(from,side,depth,speed){
+    const contactZ=10.95,z=5.15+(depth-8)*.55,endX=side*(1.7+(depth-8)*.12);
+    const duration=1.19+(90-speed)*.001;
+    const f=flight(from,endX,z,duration);
+    if(f.clearance<.3){
+      const extra=2*(.3-f.clearance)/(f.tn*(duration-f.tn));
+      f.g+=extra;f.vy+=extra*duration/2;f.clearance=.3;
+    }
+    const apex=3.18+(depth-8)*.06+clamp((speed-90)*.0009,-.04,.04);
+    f.afterG=20;
+    f.rise=Math.sqrt(2*(apex-R)/f.afterG);
+    f.height=apex;f.bounceV=f.afterG*f.rise;
+    f.second=duration+2*f.rise;f.contact=duration+f.rise;
+    f.resistance=.55;
+    const travel=-Math.expm1(-f.resistance*f.rise)/f.resistance;
+    f.afterZ=(contactZ-z)/travel;
+    f.afterX=(side*(2.85+(depth-8)*.15)-endX)/travel;
+    f.jump=true;
+    return f;
+}
+
+function drivePath(b,x,z,u,sweet,rim,lob,slice=false){
+    const time=slice?(b.z-z)/(11+16*u):(b.z-z)/(14+25*u+(sweet?2*u:0))+(lob?.62:0);
     const f=flight({...b},x,z,time);
     const r=f.tn/time;
     // Add topspin for driven shots. Keep the requested travel time and
     // landing point while lifting the launch angle to clear the tape.
-    if(!rim&&f.clearance<.105){
-      const extra=2*(.105-f.clearance)/(time*time*r*(1-r));
-      f.g+=extra;f.vy+=extra*time/2;f.clearance=.105;
-      f.bounceV=clamp((f.g*time-f.vy)*.69,4.3,6.4);
-      f.second=time+2*f.bounceV/f.g;
+    const floor=slice?.12:.105;
+    if(!rim&&f.clearance<floor){
+      const extra=2*(floor-f.clearance)/(time*time*r*(1-r));
+      f.g+=extra;f.vy+=extra*time/2;f.clearance=floor;
     }
-    f.drag=lob?.05:rim?.09:.18+.08*u;
-    f.retained=.58*(1-f.drag);
-    f.afterG=24;
-    f.bounceV=8.3+3.9*u;
+    f.drag=slice?.27:lob?.05:rim?.09:.18+.08*u;
+    f.retained=(slice?.47:.58)*(1-f.drag);
+    f.afterG=slice?21:24;
+    f.bounceV=slice?4.4+1.7*u:8.3+3.9*u;
     f.second=time+2*f.bounceV/f.afterG;
+    const a=1+f.drag;
+    f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
+    return f;
+}
+
+function smashPath(b,x,z,u,sweet){
+    const time=Math.hypot(x-b.x,z-b.z)/(31+22*u+(sweet?3:0));
+    const f=flight({...b},x,z,time);
+    const r=f.tn/time;
+    if(f.clearance<.12){
+      const extra=2*(.12-f.clearance)/(time*time*r*(1-r));
+      f.g+=extra;f.vy+=extra*time/2;f.clearance=.12;
+    }
+    f.drag=.06;f.retained=.62*(1-f.drag);f.afterG=28;
+    f.bounceV=7.4+2.8*u;f.second=time+2*f.bounceV/f.afterG;
     const a=1+f.drag;
     f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
     return f;

@@ -11,7 +11,7 @@ const srv=http.createServer((req,res)=>{
   let name;
   try{name=decodeURIComponent(new URL(req.url,'http://localhost').pathname)}catch{res.writeHead(400).end();return}
   if(name==='/')name='/index.html';
-  if(!/^\/(?:tablet\.html|index\.html|style\.css|(?:vendor|assets|src)\/[\w./-]+)$/.test(name)||name.includes('..')||!['GET','HEAD'].includes(req.method)){res.writeHead(404).end();return}
+  if(!/^\/(?:tablet\.html|lab\.html|index\.html|style\.css|(?:vendor|assets|src)\/[\w./-]+)$/.test(name)||name.includes('..')||!['GET','HEAD'].includes(req.method)){res.writeHead(404).end();return}
   const file=path.join(root,name),ext=path.extname(file);
   fs.stat(file,(e,s)=>{
     if(e||!s.isFile()||!types[ext]){res.writeHead(404).end();return}
