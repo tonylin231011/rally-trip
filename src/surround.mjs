@@ -57,8 +57,11 @@ export function surround(scene){
   for(const s of [-1,1]){
     const panel=new T.Mesh(new T.PlaneGeometry(32,.846),glass);panel.position.set(s*8.75,.619,0);panel.rotation.y=Math.PI/2;scene.add(panel);
   }
+  let palette=styling[0];
+  const apply=p=>Object.keys(mats).forEach((k,i)=>mats[k].color.setHex(p[i]));
   return {
-    set(index){Object.keys(mats).forEach((k,i)=>mats[k].color.setHex(styling[index][i]))},
-    pulse(index,t){mats.shine.color.setHex(styling[index][2]).lerp(new T.Color(0xfaff72),t)}
+    set(index){palette=styling[index];apply(palette)},
+    setPalette(array){palette=array||styling[0];apply(palette)},
+    pulse(index,t){const lit=index>=0&&styling[index]?styling[index][2]:palette[2];mats.shine.color.setHex(lit).lerp(new T.Color(0xfaff72),t)}
   };
 }

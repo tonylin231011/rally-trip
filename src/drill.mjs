@@ -57,11 +57,15 @@ export function incomingBall(f,t){
     y:R+Math.max(0,u*(f.bounceV-.5*f.afterG*u))
   };
 }
+export const NEUTRAL_SURFACE = { pace: 1, bounce: 1, afterG: 1, carry: 1, slide: 1, resistance: 0 };
+export const NEUTRAL_PROFILE = { power: 1, control: 1, speed: 1, slice: 1, smash: 1, flat: 1, slide: 1 };
 export class Drill extends Match {
   constructor(send){
     super({practice:true},()=>{});
     this.emit=send;
     this.lab=true;
+    this.profile=null;
+    this.surface=null;
     this.speedSetting=90;
     this.lane='alternate';
     this.saves='mixed';
@@ -91,16 +95,19 @@ export class Drill extends Match {
     this.p.dive=this.p.leapAt=this.p.slideAt=null;this.p.air=this.p.slide=0;
     const from={x:0,y:2.05,z:-11};
     const edge=action==='dive'?4.05:action==='slide'?4.55:3.55;
-    const f=this.f=action==='smash'?smashFeed(from,side,this.depth,this.speedSetting):
-      highFeed(from,side*edge,this.depth,this.speedSetting);
+    const f=this.f=action==='smash'?smashFeed(from,side,this.depth,this.speedSetting,this.surf):
+      highFeed(from,side*edge,this.depth,this.speedSetting,this.surf);
     this.intercept=incomingBall(f,f.contact);
     this.p.sideHit=side;
     this.ball=from;this.hitter=-1;this.phase='flight';this.t=0;
     this.count++;
     this.emit('feed',{side,wide:this.wide,action,speed:Math.round(3.6*Math.hypot(f.vx,f.vz))});
   }
+  get prof(){return this.profile||NEUTRAL_PROFILE}
+  get surf(){return this.surface||NEUTRAL_SURFACE}
   get sweetSpot(){return this.opt.motion?.048:.046}
-  get window(){return this.sweetSpot+.128}
+  get sweetRange(){return .059*this.prof.control}
+  get window(){return this.sweetSpot+.128*this.prof.control}
   get grace(){return .056}
   swing(dir,power,g={}){
     if(this.pending||this.p.hitAge<.39)return;
@@ -111,7 +118,7 @@ export class Drill extends Match {
     const error=this.left-this.sweetSpot;
     this.emit('swing',{side,dir,power,error});
     this.p.live=null;
-    if(!this.incoming||this.missed||error>.17||this.left<-.056||side!==this.sideWanted){
+    if(!this.incoming||this.missed||error>.17*this.prof.control||this.left<-.056||side!==this.sideWanted){
       this.whiff(side);return;
     }
     // Contact is immediate at the sweet spot. Only an early swing is eased
@@ -137,13 +144,13 @@ export class Drill extends Match {
       this.whiff(side);return;
     }
     const q=clamp(g.power??power,.06,1);
-    const rim=!jump&&Math.abs(error)>.12,sweet=Math.abs(error)<.059;
+    const rim=!jump&&Math.abs(error)>.12*this.prof.control,sweet=Math.abs(error)<this.sweetRange;
     const lob=!jump&&!!g.lift,slice=!jump&&!lob&&!!g.slice;
     const u=rim?q*.53:q;
     const x=jump?clamp((g.dir??dir)*3.25-side*error*8,-4.35,4.35):
       clamp((g.dir??dir)*2.68-side*error*15,-4.65,4.65);
-    const z=jump?-(5.45+1.8*u+(sweet?.3:0)):slice?-(3.55+3.7*u):-(4.85+5.15*u+(sweet?.32:0));
-    const f=this.f=jump?smashPath(b,x,z,u,sweet):drivePath(b,x,z,u,sweet,rim,lob,slice);
+    const z=jump?-(5.45+1.8*u+(sweet?.3:0)):slice?-(3.55+3.7*u)/(this.prof.slice||1):-(4.85+5.15*u+(sweet?.32:0));
+    const f=this.f=jump?smashPath(b,x,z,u,sweet,this.prof,this.surf):drivePath(b,x,z,u,sweet,rim,lob,slice,this.prof,this.surf);
     this.hitter=1;this.t=0;this.hold=.006+u*(sweet?.023:.010);
     const shot=jump?'腾空扣杀':lob?'挑高球':slice?'切削放短':side===this.opt.hand?'正手':'反手';
     const saved=!!stretch||(this.action==='slide'&&p.slide>.25);
@@ -165,7 +172,8 @@ export class Drill extends Match {
     // Step into an early drive or retreat with the final part of a deep bounce.
     const reach=dest&&!jump?clamp(meeting.z-dest.z,-.44,.51):0;
     const dz=(dest?dest.z+.47+reach:11.7)-p.z;
-    const sprint=this.incoming?15:6,top=action==='slide'?12:jump?11:7.8;
+    const pf=this.prof,sf=this.surf;
+    const sprint=(this.incoming?15:6)*pf.speed,top=(action==='slide'?12*sf.slide*pf.slide:jump?11:7.8)*pf.speed;
     p.dx=clamp(dx*sprint,-top,top);p.dz=clamp(dz*sprint,-6,6);
     if(p.hitAge<.19)p.dx=p.dz=0;
     p.x+=p.dx*dt;p.z+=p.dz*dt;p.step+=dt*Math.hypot(p.dx,p.dz)*3;
@@ -233,12 +241,12 @@ function rallyDrive(from,x,z,time,power,jump=false){
   return f;
 }
 
-function highFeed(from,endX,depth,speed){
+function highFeed(from,endX,depth,speed,surf=NEUTRAL_SURFACE){
     const contactZ=11.2;
     const z=4.05+(depth-8)*1.25;
     const slope=(endX-from.x)/(contactZ-from.z);
     const x=from.x+slope*(z-from.z);
-    const duration=Math.hypot(z-from.z,x-from.x)*3.6/speed;
+    const duration=Math.hypot(z-from.z,x-from.x)*3.6/(speed*surf.pace);
     const f=flight(from,x,z,duration);
     // Keep a descending approach even at the fastest shallow setting.
     const g=clamp(10.6/(duration*duration),f.g,48);
@@ -248,27 +256,28 @@ function highFeed(from,endX,depth,speed){
       const extra=2*(.14-f.clearance)/(f.tn*(duration-f.tn));
       f.g+=extra;f.vy+=extra*duration/2;f.clearance=.14;
     }
-    f.rise=.474;f.height=3.65;
+    // Surface changes the height of the kick without moving the contact time.
+    f.rise=.474;f.height=3.65*surf.bounce;
     f.afterG=2*f.height/(f.rise*f.rise);
     f.bounceV=f.rise*f.afterG;
     f.second=f.time+2*f.rise;
     f.contact=f.time+.877;
-    f.resistance=clamp(.77+(speed-90)*.009,.37,.90);
+    f.resistance=clamp(clamp(.77+(speed-90)*.009,.37,.90)+surf.resistance,.28,.96);
     f.afterZ=(contactZ-z)*f.resistance/-Math.expm1(-f.resistance*(f.contact-f.time));
     f.afterX=f.afterZ*slope;
     return f;
 }
 
-function smashFeed(from,side,depth,speed){
+function smashFeed(from,side,depth,speed,surf=NEUTRAL_SURFACE){
     const contactZ=10.95,z=5.15+(depth-8)*.55,endX=side*(1.7+(depth-8)*.12);
-    const duration=1.19+(90-speed)*.001;
+    const duration=(1.19+(90-speed)*.001)/surf.pace;
     const f=flight(from,endX,z,duration);
     if(f.clearance<.3){
       const extra=2*(.3-f.clearance)/(f.tn*(duration-f.tn));
       f.g+=extra;f.vy+=extra*duration/2;f.clearance=.3;
     }
-    const apex=3.18+(depth-8)*.06+clamp((speed-90)*.0009,-.04,.04);
-    f.afterG=20;
+    const apex=(3.18+(depth-8)*.06+clamp((speed-90)*.0009,-.04,.04))*clamp(surf.bounce,.92,1.06);
+    f.afterG=20*surf.afterG;
     f.rise=Math.sqrt(2*(apex-R)/f.afterG);
     f.height=apex;f.bounceV=f.afterG*f.rise;
     f.second=duration+2*f.rise;f.contact=duration+f.rise;
@@ -280,8 +289,9 @@ function smashFeed(from,side,depth,speed){
     return f;
 }
 
-function drivePath(b,x,z,u,sweet,rim,lob,slice=false){
-    const time=slice?(b.z-z)/(11+16*u):(b.z-z)/(14+25*u+(sweet?2*u:0))+(lob?.62:0);
+function drivePath(b,x,z,u,sweet,rim,lob,slice=false,prof=NEUTRAL_PROFILE,surf=NEUTRAL_SURFACE){
+    const pace=clamp(surf.pace*(prof.power||1)*(slice?1:lob?.995:(prof.flat||1)),.78,1.24);
+    const time=slice?(b.z-z)/((11+16*u)*pace):(b.z-z)/((14+25*u+(sweet?2*u:0))*pace)+(lob?.62:0);
     const f=flight({...b},x,z,time);
     const r=f.tn/time;
     // Add topspin for driven shots. Keep the requested travel time and
@@ -292,25 +302,26 @@ function drivePath(b,x,z,u,sweet,rim,lob,slice=false){
       f.g+=extra;f.vy+=extra*time/2;f.clearance=floor;
     }
     f.drag=slice?.27:lob?.05:rim?.09:.18+.08*u;
-    f.retained=(slice?.47:.58)*(1-f.drag);
-    f.afterG=slice?21:24;
-    f.bounceV=slice?4.4+1.7*u:8.3+3.9*u;
+    f.retained=(slice?.47:.58)*(1-f.drag)*surf.carry;
+    f.afterG=(slice?21:24)*surf.afterG;
+    f.bounceV=(slice?4.4+1.7*u:8.3+3.9*u)*surf.bounce;
     f.second=time+2*f.bounceV/f.afterG;
     const a=1+f.drag;
     f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
     return f;
 }
 
-function smashPath(b,x,z,u,sweet){
-    const time=Math.hypot(x-b.x,z-b.z)/(31+22*u+(sweet?3:0));
+function smashPath(b,x,z,u,sweet,prof=NEUTRAL_PROFILE,surf=NEUTRAL_SURFACE){
+    const pace=clamp(surf.pace*(prof.power||1)*(prof.smash||1),.78,1.26);
+    const time=Math.hypot(x-b.x,z-b.z)/((31+22*u+(sweet?3:0))*pace);
     const f=flight({...b},x,z,time);
     const r=f.tn/time;
     if(f.clearance<.12){
       const extra=2*(.12-f.clearance)/(time*time*r*(1-r));
       f.g+=extra;f.vy+=extra*time/2;f.clearance=.12;
     }
-    f.drag=.06;f.retained=.62*(1-f.drag);f.afterG=28;
-    f.bounceV=7.4+2.8*u;f.second=time+2*f.bounceV/f.afterG;
+    f.drag=.06;f.retained=.62*(1-f.drag)*surf.carry;f.afterG=28*surf.afterG;
+    f.bounceV=(7.4+2.8*u)*surf.bounce;f.second=time+2*f.bounceV/f.afterG;
     const a=1+f.drag;
     f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
     return f;

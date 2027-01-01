@@ -1,6 +1,7 @@
 /** Contact synthesis. Speed, player position and court alter each transient. */
 export class Effects{
-  constructor(){this.enabled=true;this.court=0}
+  constructor(){this.enabled=true;this.court=0;this.venue=null}
+  setVenue(slam){this.venue=slam?slam.id:null;this.court=slam?-1:0}
   unlock(){
     if(!this.enabled||!window.AudioContext)return;
     if(!this.ctx){
@@ -102,7 +103,13 @@ export class Effects{
       }
       if(this.court!==1)this.tick(1050,120,.32,.113*p,this.court===0?.127:.071,-x,true);
     }
-    if(k==='bounce'){this.tick(412,117,.131,.29,0,v.x);this.tick(1290,510,.06,.23,0,v.x,true)}
+    if(k==='bounce'){
+      const x=v.x;
+      if(this.venue==='rg'){this.tick(282,96,.115,.24,0,x);this.tick(850,310,.07,.15,0,x,true);return}
+      if(this.venue==='wim'){this.tick(348,132,.105,.23,0,x);this.tick(980,420,.052,.13,0,x,true);return}
+      if(this.venue==='uso'){this.tick(454,128,.125,.31,0,x);this.tick(1560,640,.06,.29,0,x,true);return}
+      this.tick(412,117,.131,.29,0,x);this.tick(1290,510,.06,.23,0,x,true);
+    }
     if(k==='early')this.tick(564,2730,.155,.12,0,0,true);
     if(k==='armed')this.tick(430,1850,.105,.11,0,0,true);
     if(k==='toss')this.tick(218,652,.16,.09);

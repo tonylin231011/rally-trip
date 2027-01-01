@@ -8,6 +8,8 @@ const V = (...a) => new T.Vector3(...a),
   tau = 2 * pi;
 export const media = name => {
   if (globalThis.rallyFiles && globalThis.rallyFiles[name]) return globalThis.rallyFiles[name];
+  if (globalThis.RALLY_TOUCH && /^portrait(\d+)\.webp$/.test(name))
+    return 'assets/mobile/' + name.replace(/\.webp$/, '.png');
   if (globalThis.RALLY_TOUCH && /^(athlete|hero|sky|court)/.test(name))
     return 'assets/mobile/' + name.replace(/^(hero|sky)(\d)\.png$/, '$1$2.jpg').replace(/^athlete(\d)\.webp$/, 'athlete$1.png');
   var _globalThis$rallyFile;
@@ -181,6 +183,172 @@ function groundMap(index) {
     ctx.putImageData(px, 0, 0);
   });
 }
+function slamGroundMap(t) {
+  const id = t.slam, seed = id === 'ao' ? 101 : id === 'rg' ? 202 : id === 'wim' ? 303 : 404;
+  return texture(1536, 2048, (ctx, w, h) => {
+    const r = seeded(seed), s = 64;
+    ctx.translate(w / 2, h / 2);
+    ctx.scale(s, s);
+    // outer surround
+    const outer = ctx.createLinearGradient(0, -16, 0, 16);
+    outer.addColorStop(0, id === 'uso' ? '#061b40' : t.ground);
+    outer.addColorStop(.55, t.ground);
+    outer.addColorStop(1, id === 'uso' ? '#081c3d' : t.ground);
+    ctx.fillStyle = outer;
+    ctx.fillRect(-12, -16, 24, 32);
+    if (id === 'rg') {
+      // terracotta aprons with lighter swept areas
+      ctx.fillStyle = '#a44c2c';
+      for (const [x, y, rw, rh] of [[-9.4, 0, 2.6, 16], [9.4, 0, 2.6, 16]]) {
+        const g = ctx.createLinearGradient(x - rw, 0, x + rw, 0);
+        g.addColorStop(0, 'rgba(119,49,27,0)'); g.addColorStop(.5, 'rgba(224,136,92,.34)'); g.addColorStop(1, 'rgba(119,49,27,0)');
+        ctx.fillStyle = g; ctx.fillRect(x - rw, -16, rw * 2, 32);
+      }
+    } else if (id === 'wim') {
+      // grass run-off with mowing stripes
+      for (let i = -12; i < 12; i++) {
+        ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.045)' : 'rgba(0,0,0,.055)';
+        ctx.fillRect(i, -16, 1, 32);
+      }
+      ctx.fillStyle = '#17452e'; ctx.fillRect(-12, -16, 2.6, 32); ctx.fillRect(9.4, -16, 2.6, 32);
+    } else if (id === 'uso') {
+      ctx.fillStyle = 'rgba(7,25,58,.55)'; ctx.fillRect(-12, -16, 2.2, 32); ctx.fillRect(9.8, -16, 2.2, 32);
+    }
+    // court paint
+    const cg = ctx.createLinearGradient(-ALLEY, -BASE, ALLEY, BASE);
+    cg.addColorStop(0, id === 'rg' ? '#b45a36' : id === 'wim' ? '#245e37' : id === 'uso' ? '#194486' : '#2159a7');
+    cg.addColorStop(.5, t.paint);
+    cg.addColorStop(1, id === 'rg' ? '#d07951' : id === 'wim' ? '#2d7044' : id === 'uso' ? '#2460ae' : '#2c6fc4');
+    ctx.fillStyle = cg;
+    ctx.fillRect(-ALLEY, -BASE, ALLEY * 2, BASE * 2);
+
+    if (id === 'wim') {
+      // mowing stripes over the lawn
+      for (let i = -10; i < 10; i++) {
+        if (i >= -ALLEY && i + 1 <= ALLEY) {
+          ctx.fillStyle = i % 2 ? 'rgba(255,255,255,.055)' : 'rgba(0,0,0,.065)';
+          ctx.fillRect(i, -BASE, 1, BASE * 2);
+        }
+      }
+      // worn baselines and service spots showing through the grass
+      for (const z of [-BASE + .35, BASE - .35]) {
+        ctx.save(); ctx.translate(0, z); ctx.scale(1, .28);
+        ctx.fillStyle = 'rgba(143,122,73,.11)';
+        ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, pi * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(160,137,84,.08)';
+        ctx.beginPath(); ctx.arc(0, 0, 2.1, 0, pi * 2); ctx.fill();
+        ctx.restore();
+      }
+      for (let i = 0; i < 900; i++) {
+        ctx.fillStyle = r() > .5 ? 'rgba(230,255,210,.09)' : 'rgba(4,30,14,.14)';
+        ctx.fillRect(r() * 21 - 10.5, r() * 31 - 15.5, .03 + r() * .05, .04 + r() * .09);
+      }
+    } else if (id === 'rg') {
+      // clay grain, swept brush marks and baseline wear
+      for (let i = 0; i < 2100; i++) {
+        ctx.fillStyle = r() > .5 ? 'rgba(255,220,186,.11)' : 'rgba(92,34,18,.15)';
+        const sz = .025 + r() * .055;
+        ctx.fillRect(r() * 24 - 12, r() * 32 - 16, sz, sz * (.6 + r()));
+      }
+      ctx.strokeStyle = 'rgba(255,226,198,.075)'; ctx.lineWidth = .42;
+      for (let k = 0; k < 13; k++) {
+        const y = -15 + k * 2.55;
+        ctx.beginPath(); ctx.moveTo(-10.5, y); ctx.quadraticCurveTo(-2, y + 1.15, 10.5, y - .35); ctx.stroke();
+      }
+      for (const z of [-BASE + .45, BASE - .45]) {
+        ctx.save(); ctx.translate(0, z); ctx.scale(1, .25);
+        ctx.fillStyle = 'rgba(255,210,176,.07)';
+        ctx.beginPath(); ctx.arc(0, 0, 4.4, 0, pi * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,210,176,.11)';
+        ctx.beginPath(); ctx.arc(0, 0, 2.7, 0, pi * 2); ctx.fill();
+        ctx.restore();
+      }
+    } else if (id === 'uso') {
+      // night-session hard court: crisp cyan LED apron and cool centre sheen
+      ctx.strokeStyle = 'rgba(79,213,255,.55)'; ctx.lineWidth = .12;
+      ctx.strokeRect(-ALLEY - .22, -BASE - .22, ALLEY * 2 + .44, BASE * 2 + .44);
+      const sheen = ctx.createLinearGradient(-ALLEY, -BASE, ALLEY, BASE);
+      sheen.addColorStop(0, 'rgba(135,225,255,.16)'); sheen.addColorStop(.45, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(30,14,90,.24)');
+      ctx.fillStyle = sheen; ctx.fillRect(-ALLEY, -BASE, ALLEY * 2, BASE * 2);
+      for (let i = 0; i < 1300; i++) {
+        ctx.fillStyle = r() > .5 ? 'rgba(210,238,255,.10)' : 'rgba(3,18,45,.16)';
+        ctx.fillRect(r() * 24 - 12, r() * 32 - 16, .025 + r() * .05, .025 + r() * .05);
+      }
+    } else {
+      // Australian Open hard court: bright blue rubber with fine acrylic granulation
+      const sheen = ctx.createLinearGradient(-ALLEY, -BASE, ALLEY, BASE);
+      sheen.addColorStop(0, 'rgba(255,255,255,.10)'); sheen.addColorStop(.5, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(255,214,150,.12)');
+      ctx.fillStyle = sheen; ctx.fillRect(-ALLEY, -BASE, ALLEY * 2, BASE * 2);
+      for (let i = 0; i < 1500; i++) {
+        ctx.fillStyle = r() > .5 ? 'rgba(200,233,255,.10)' : 'rgba(4,24,58,.15)';
+        ctx.fillRect(r() * 24 - 12, r() * 32 - 16, .02 + r() * .055, .02 + r() * .055);
+      }
+      // AO-style yellow baseline accent bars
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = 'rgba(255,212,92,.75)';
+        ctx.fillRect(side * 7.1 - .09, -15.5, .18, 31);
+      }
+    }
+
+    // common court lines (double court, singles sidelines, service boxes, centre)
+    ctx.strokeStyle = t.line; ctx.lineWidth = .068; ctx.lineCap = 'butt';
+    ctx.strokeRect(-ALLEY, -BASE, ALLEY * 2, BASE * 2);
+    ctx.strokeRect(-SIDE, -BASE, SIDE * 2, BASE * 2);
+    ctx.strokeRect(-SIDE, -BOX, SIDE * 2, BOX * 2);
+    ctx.beginPath();
+    ctx.moveTo(0, -BOX); ctx.lineTo(0, BOX);
+    for (const d of [-1, 1]) {
+      ctx.moveTo(-.09, BASE * d); ctx.lineTo(-.09, (BASE - .16) * d);
+      ctx.moveTo(.09, BASE * d); ctx.lineTo(.09, (BASE - .16) * d);
+    }
+    ctx.stroke();
+    // net line faint on texture (mesh is rendered in 3D)
+    ctx.strokeStyle = 'rgba(8,16,30,.30)'; ctx.lineWidth = .05;
+    ctx.beginPath(); ctx.moveTo(-ALLEY, 0); ctx.lineTo(ALLEY, 0); ctx.stroke();
+
+    // venue wordmarks
+    ctx.textAlign = 'center';
+    ctx.save();
+    ctx.translate(0, -13.25); ctx.scale(.01, .01);
+    if (id === 'wim') {
+      ctx.fillStyle = '#f8f3df'; ctx.font = '900 88px Georgia';
+      ctx.fillText('THE CHAMPIONSHIPS', 0, 0);
+      ctx.fillStyle = '#cbb7e9'; ctx.font = '700 42px Arial';
+      ctx.fillText('W I M B L E D O N', 0, 58);
+    } else if (id === 'rg') {
+      ctx.fillStyle = '#fff0dc'; ctx.font = 'italic 900 92px Arial';
+      ctx.fillText('ROLAND-GARROS', 0, 0);
+    } else if (id === 'uso') {
+      ctx.fillStyle = '#f4fbff'; ctx.font = '900 94px Arial';
+      ctx.fillText('U S   O P E N', 0, 0);
+      ctx.fillStyle = '#58d5ff'; ctx.font = '700 42px Arial';
+      ctx.fillText('N E W   Y O R K', 0, 58);
+    } else {
+      ctx.fillStyle = '#f7fbff'; ctx.font = '900 86px Arial';
+      ctx.fillText('AUSTRALIAN OPEN', 0, 0);
+      ctx.fillStyle = '#ffd45c'; ctx.font = '700 44px Arial';
+      ctx.fillText('M E L B O U R N E', 0, 58);
+    }
+    ctx.restore();
+    for (const d of [-1, 1]) {
+      ctx.save();
+      ctx.translate(d * 7.45, -3.2);
+      ctx.rotate(-pi / 2);
+      ctx.scale(.01, .01);
+      ctx.font = 'italic 900 58px Arial';
+      ctx.fillStyle = id === 'rg' ? '#ffe9d4d9' : id === 'wim' ? '#f5f1dfcc' : id === 'uso' ? '#d9f3ffd9' : '#ffffffd9';
+      ctx.fillText(id === 'wim' ? 'THE CHAMPIONSHIPS' : id === 'uso' ? 'US OPEN · NEW YORK' : t.slam === 'rg' ? 'PARIS · ROLAND-GARROS' : 'AUSTRALIAN OPEN', 0, 0);
+      ctx.restore();
+    }
+    // subtle grain
+    const px = ctx.getImageData(0, 0, w, h);
+    for (let i = 0; i < px.data.length; i += 4) {
+      const v = (r() - .5) * 12;
+      px.data[i] += v; px.data[i + 1] += v; px.data[i + 2] += v;
+    }
+    ctx.putImageData(px, 0, 0);
+  });
+}
 function netMap() {
   const t = texture(128, 128, ctx => {
     ctx.fillStyle = '#091326ef';
@@ -253,6 +421,10 @@ export class Arena {
     this.pulses = [];
     this.kick = 0;
     this.zoom = 0;
+    this.slam = null;
+    this.slamMaps = {};
+    this.playerIndex = 0;
+    this.labActor = null;
     const rand = seeded(412);
     this.motes = Array.from({
       length: 54
@@ -275,6 +447,7 @@ export class Arena {
         img.src = url.startsWith('assets/') ? url+'?v=140' : url;
         return img;
       });
+      this.labActor = this.actors[0];
       this.plate = new Image();
       this.plate.onload = () => this.paintPlate();
       this.plate.onerror = () => {
@@ -370,6 +543,7 @@ export class Arena {
   }
   setCourt(index) {
     var _this$maps, _this$maps$index;
+    this.slam = null;
     const t = this.theme = courts[index];
     this.index = index;
     this.sky.src = media('sky' + index + '.png');
@@ -395,6 +569,57 @@ export class Arena {
     this.hemi.intensity = index === 2 ? 1.85 : 2.06;
     this.clear();
     }
+  }
+  setSlam(slam, skyURL) {
+    this.slam = slam;
+    const t = this.theme = slam.theme;
+    this.index = -1;
+    this.sky.src = skyURL || '';
+    if (this.lite) {
+      this.clear();
+      this.paintPlate();
+      return;
+    }
+    if (!globalThis.RALLY_TOUCH) {
+      let map = this.slamMaps[slam.id];
+      if (!map) map = this.slamMaps[slam.id] = slamGroundMap(t);
+      this.floor.material.map = map;
+      map.wrapS = T.MirroredRepeatWrapping;
+      this.floor.material.needsUpdate = true;
+      this.net.posts.color.setHex(t.metal);
+      this.net.cap.color.setHex(t.light);
+      this.surround.setPalette(t.surround);
+      this.floor.material.color.setHex(t.floorColor);
+      this.hemi.color.setHex(t.sky);
+      this.hemi.groundColor.setHex(t.fill);
+      this.sun.color.setHex(t.sun);
+      this.sun.intensity = t.sunIntensity;
+      this.back.color.setHex(t.rim);
+      this.back.intensity = t.backIntensity;
+      this.hemi.intensity = t.hemiIntensity;
+      this.clear();
+    }
+  }
+  setPlayerLook(look) {
+    if (this.lite || !this.p || globalThis.RALLY_TOUCH) return;
+    this.scene.remove(this.p.root);
+    this.p.root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+    });
+    this.p = new Player(this.scene, true, look);
+  }
+  setPlayerSprite(index) {
+    this.playerIndex = index || 0;
+    if (!this.lite) return;
+    if (!this.playerIndex) {
+      this.labActor = this.actors[0];
+      return;
+    }
+    const img = new Image();
+    img.onerror = () => { img.failed = true; };
+    const url = media('athlete' + this.playerIndex + '.webp');
+    img.src = url.startsWith('assets/') ? url + '?v=09' : url;
+    this.labActor = img;
   }
   clear() {
     this.pulses = [];
@@ -514,6 +739,7 @@ export class Arena {
     }
   }
   paintPlate() {
+    if(this.slam){this.paintSlamFallback();return;}
     if(this.labView==='high')return this.paintFallbackCourt();
     if (!this.plate.complete || !this.plate.naturalWidth) {
       if (this.canvas2d && this.w) this.paintFallbackCourt();
@@ -525,7 +751,79 @@ export class Arena {
     this.canvas2d.drawImage(src, (src.naturalWidth - sw) / 2, 0, sw, src.naturalHeight, 0, 0, this.canvas.width, this.canvas.height);
     this.sky.style.height = this.project(0, 0, -16)[1] + 1 + 'px';
   }
+  paintSlamFallback() {
+    if (!this.canvas2d || !this.w || !this.h) return;
+    const c = this.canvas2d, W = this.canvas.width, H = this.canvas.height;
+    if (!W || !H) return;
+    const t = this.theme, slam = this.slam, sx = W / this.w, sy = H / this.h;
+    c.clearRect(0, 0, W, H);
+    const hz = this.project(0, 0, -16)[1] * sy;
+    const bg = c.createLinearGradient(0, hz, 0, H);
+    bg.addColorStop(0, t.ground);
+    bg.addColorStop(1, slam.id === 'rg' ? '#5f2a19' : slam.id === 'wim' ? '#0d2a1d' : slam.id === 'uso' ? '#051229' : '#0a2852');
+    c.fillStyle = bg; c.fillRect(0, hz, W, H - hz);
+    const pt = (x, z) => { const p = this.project(x, 0, z); return [p[0] * sx, p[1] * sy]; };
+    const shape = pts => {
+      c.beginPath(); c.moveTo(...pt(pts[0][0], pts[0][1]));
+      for (let i = 1; i < pts.length; i++) c.lineTo(...pt(pts[i][0], pts[i][1]));
+      c.closePath();
+    };
+    // doubles court fill
+    shape([[-ALLEY, BASE], [ALLEY, BASE], [ALLEY, -BASE], [-ALLEY, -BASE]]);
+    const cg = c.createLinearGradient(0, pt(0, -BASE)[1], 0, pt(0, BASE)[1]);
+    cg.addColorStop(0, slam.id === 'rg' ? '#b45a36' : slam.id === 'wim' ? '#245e37' : slam.id === 'uso' ? '#194486' : '#2159a7');
+    cg.addColorStop(.5, t.paint);
+    cg.addColorStop(1, slam.id === 'rg' ? '#d07951' : slam.id === 'wim' ? '#2d7044' : slam.id === 'uso' ? '#2460ae' : '#2c6fc4');
+    c.fillStyle = cg; c.fill();
+    // surface character in 2D fallback
+    if (slam.id === 'wim') {
+      c.save();
+      for (let i = -11; i < 11; i++) {
+        c.globalAlpha = .075; c.fillStyle = i % 2 ? '#ffffff' : '#031a0e';
+        shape([[i, BASE], [i + 1, BASE], [i + 1, -BASE], [i, -BASE]]); c.fill();
+      }
+      c.restore();
+    } else if (slam.id === 'rg') {
+      c.save(); c.strokeStyle = 'rgba(255,226,198,.18)'; c.lineWidth = Math.max(1.5, H * .0025);
+      for (let k = 0; k < 9; k++) {
+        const y = -12 + k * 3;
+        const a = pt(-ALLEY, y), b = pt(0, y + 1.3), d = pt(ALLEY, y - .4);
+        c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...b, ...d); c.stroke();
+      }
+      c.restore();
+    } else if (slam.id === 'uso') {
+      c.save(); c.strokeStyle = 'rgba(79,213,255,.55)'; c.lineWidth = Math.max(2, H * .004);
+      shape([[-ALLEY - .25, BASE + .25], [ALLEY + .25, BASE + .25], [ALLEY + .25, -BASE - .25], [-ALLEY - .25, -BASE - .25]]); c.stroke(); c.restore();
+    } else {
+      c.save(); c.fillStyle = 'rgba(255,212,92,.8)';
+      for (const s of [-1, 1]) {
+        shape([[s * 7.1 - .1, BASE], [s * 7.1 + .1, BASE], [s * 7.1 + .1, -BASE], [s * 7.1 - .1, -BASE]]); c.fill();
+      }
+      c.restore();
+    }
+    // court lines
+    c.strokeStyle = t.line; c.lineWidth = Math.max(2, H * .0042);
+    const line = (x1, z1, x2, z2) => { const a = pt(x1, z1), b = pt(x2, z2); c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); };
+    line(-ALLEY, -BASE, ALLEY, -BASE); line(-ALLEY, BASE, ALLEY, BASE);
+    line(-ALLEY, -BASE, -ALLEY, BASE); line(ALLEY, -BASE, ALLEY, BASE);
+    line(-SIDE, -BASE, -SIDE, BASE); line(SIDE, -BASE, SIDE, BASE);
+    line(-SIDE, -BOX, SIDE, -BOX); line(-SIDE, BOX, SIDE, BOX); line(0, -BOX, 0, BOX);
+    for (const d of [-1, 1]) { line(-.09, BASE * d, -.09, (BASE - .16) * d); line(.09, BASE * d, .09, (BASE - .16) * d); }
+    // net
+    const na = pt(-6.2, 0), nb = pt(6.2, 0), nh = Math.max(8, H * .022);
+    c.save(); c.strokeStyle = 'rgba(9,19,38,.86)'; c.lineWidth = nh;
+    c.beginPath(); c.moveTo(...na); c.lineTo(...nb); c.stroke();
+    c.strokeStyle = 'rgba(247,252,255,.9)'; c.lineWidth = Math.max(2, nh * .16);
+    c.beginPath(); c.moveTo(...na); c.lineTo(...nb); c.stroke(); c.restore();
+    // far wordmark
+    const [tx, ty] = pt(0, -13.05);
+    c.save(); c.textAlign = 'center'; c.font = '900 ' + (H * .055) + 'px Arial';
+    c.fillStyle = slam.id === 'wim' ? '#f8f3df' : slam.id === 'uso' ? '#f4fbff' : '#fff0dc';
+    c.globalAlpha = .92; c.fillText(slam.en, tx, ty); c.restore();
+    this.sky.style.height = this.project(0, 0, -16)[1] + 1 + 'px';
+  }
   paintFallbackCourt() {
+    if(this.slam){this.paintSlamFallback();return;}
     const c = this.canvas2d, W = this.canvas.width, H = this.canvas.height;
     c.clearRect(0,0,W,H);
     const horizon = this.project(0, 0, -16)[1] / this.h * H;
@@ -623,7 +921,7 @@ export class Arena {
         line(head,[head[0]+1,head[1]],.52,'#6b2b20');c.restore();continue;
       }
       const side = a.side,
-        img = this.actors[side === 1 ? 0 : 1],
+        img = m.lab ? this.labActor || this.actors[0] : this.actors[side === 1 ? 0 : 1],
         flip = side === 1 ? m.opt.hand : 1;
       if (img.failed || !img.complete || !img.naturalWidth) {
         const [px, py] = this.project(a.x, 0, a.z),

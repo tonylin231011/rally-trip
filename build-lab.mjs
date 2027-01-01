@@ -8,7 +8,7 @@ const str=f=>input(f).toString('utf8');
 const script=(data)=>'<script>'+data.replace(/<\/script/gi,'<\\/script')+'</script>';
 const json=s=>JSON.stringify(s);
 const packed=(file,type)=>'blobOf('+json(input(file).toString('base64'))+','+json(type)+')';
-const modules=['vendor/three.core.min.js','vendor/three.module.min.js','src/match.mjs','src/surround.mjs','src/athlete.mjs','src/arena.mjs','src/sfx.mjs','src/motion.mjs','src/camera.mjs','src/drill.mjs','src/lab.mjs'];
+const modules=['vendor/three.core.min.js','vendor/three.module.min.js','src/match.mjs','src/surround.mjs','src/athlete.mjs','src/arena.mjs','src/sfx.mjs','src/motion.mjs','src/camera.mjs','src/slams.mjs','src/drill.mjs','src/lab.mjs'];
 const code=modules.map(file=>{
   let src=json(str(file).replaceAll('new Image()', "Object.assign(new Image(),{crossOrigin:'anonymous'})").replace('this.sky = sky;', "this.sky = sky; sky.crossOrigin='anonymous';"));
   for(const dep of modules){
