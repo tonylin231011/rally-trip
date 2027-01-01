@@ -163,33 +163,50 @@ export class Drill extends Match {
   }
 }
 
-function highFeed(from,endX,depth,speed,pace=0){
-    // Feed to the service box and meet the ball near the baseline. Pick
-    // the bounce on the line from launcher to contact, never turn in midair.
+// Full court rallies use the same impact model in both directions.
+// Curvature is specified in court units. Keep acceleration continuous
+// across the bounce and lose energy on both axes at contact.
+function rallyDrive(from,x,z,time,power,jump=false){
+  const f=flight({...from},x,z,time);
+  const curve=jump?32:10+10*power;
+  const g=Math.max(f.g,curve/(time*time));
+  f.clearance+=(g-f.g)*f.tn*(time-f.tn)/2;
+  f.vy+=(g-f.g)*time/2;
+  f.afterG=f.g=g;
+  const down=g*time-f.vy;
+  f.bounceV=down*(jump?.83:.71+.09*power);
+  f.rise=f.bounceV/g;
+  f.height=.5*f.bounceV*f.rise;
+  f.second=time+2*f.rise;
+  const carry=jump?.73:.74+.18*power;
+  f.afterZ=f.vz*carry;
+  f.afterX=f.vx*carry;
+  f.resistance=.42;
+  f.sampler=incomingBall;
+  return f;
+}
+
+function highFeed(from,endX,depth,speed){
     const contactZ=11.2;
-    // Land earlier on fast feeds so the rebound has room to carry forward.
-    const z=pace?3.45+(depth-8)*.52-.44*pace:4.05+(depth-8)*1.25;
+    const z=4.05+(depth-8)*1.25;
     const slope=(endX-from.x)/(contactZ-from.z);
     const x=from.x+slope*(z-from.z);
     const duration=Math.hypot(z-from.z,x-from.x)*3.6/speed;
     const f=flight(from,x,z,duration);
     // Keep a descending approach even at the fastest shallow setting.
-    const rise=pace?.429-.031*pace:.474;
-    const height=pace?3.63-.08*pace:3.65;
-    const down=2*height/rise;
-    const g=pace?Math.max(f.g,2*(down-(from.y-R)/duration)/duration):clamp(10.6/(duration*duration),f.g,48);
+    const g=clamp(10.6/(duration*duration),f.g,48);
     f.clearance+=(g-f.g)*f.tn*(duration-f.tn)/2;
     f.vy+=(g-f.g)*duration/2;f.g=g;
     if(f.clearance<.14){
       const extra=2*(.14-f.clearance)/(f.tn*(duration-f.tn));
       f.g+=extra;f.vy+=extra*duration/2;f.clearance=.14;
     }
-    f.rise=rise;f.height=height;
+    f.rise=.474;f.height=3.65;
     f.afterG=2*f.height/(f.rise*f.rise);
     f.bounceV=f.rise*f.afterG;
     f.second=f.time+2*f.rise;
-    f.contact=f.time+(pace?rise*1.845:.877);
-    f.resistance=pace?.49:clamp(.77+(speed-90)*.009,.37,.90);
+    f.contact=f.time+.877;
+    f.resistance=clamp(.77+(speed-90)*.009,.37,.90);
     f.afterZ=(contactZ-z)*f.resistance/-Math.expm1(-f.resistance*(f.contact-f.time));
     f.afterX=f.afterZ*slope;
     return f;
@@ -262,24 +279,31 @@ export class FullMatch extends Match {
         this.wide=this.duel?Math.abs(x)>2.35:this.stats.tries%3===2;
         const endX=this.sideWanted*(this.wide?4.05:Math.min(3.55,1.72+Math.abs(x)));
         const pace=clamp(.22+(this.warp?this.stats.combo:this.rally/2)*.115,.22,1);
-        const speed=this.practice&&this.failures>=2?80:(this.opt.hard?107:98)+13*pace;
-        const f=highFeed({...this.ball},endX,clamp(z,7.3,8.8),speed,pace);
-        // A short high ball is an overhead chance. Intercept the existing
-        // curve on its way down, without retargeting or stopping the ball.
         const turn=this.duel?this.count:this.stats.tries+1;
-        f.jump=!this.wide&&turn%4===0;
+        const jump=!this.wide&&turn%4===0;
+        // Take drives on the rise. A shorter, loopier reply allows a smash.
+        const pressure=clamp(.32+.38*pace+.32*(this.p.force||0),.3,1);
+        const speed=jump?22:this.practice&&this.failures>=2?23:
+          25+10*pressure+(this.opt.hard?2:0);
+        const landing=jump?5.4:clamp(7.9+(z-8)*.35-.65*pressure,6.9,8);
+        const bx=this.ball.x+(endX-this.ball.x)*(landing-this.ball.z)/(11.2-this.ball.z);
+        const duration=Math.max(jump?.65:.48,Math.hypot(landing-this.ball.z,bx-this.ball.x)/speed);
+        const f=rallyDrive(this.ball,bx,landing,duration,pressure,jump);
+        f.jump=jump;
         f.slide=!this.wide&&!f.jump&&Math.abs(endX)>2.6&&turn%2===0;
-        if(f.jump)f.contact=f.time+1.4*f.rise;
-        f.sampler=incomingBall;
+        const travel=-Math.log1p(-f.resistance*(11.2-landing)/f.afterZ)/f.resistance;
+        f.contact=f.time+(jump?f.rise:clamp(travel,.11,.78*f.rise));
         style={...style,path:f};
       }
     }else if(baseline&&!this.cpu.net&&this.ball.z>6){
-      const f=drivePath(this.ball,x,z,q,this.perfect,style.rim,false);
-      f.sampler=returnBall;
-      f.tn=f.netTime;
+      const speed=20+25*q+(this.perfect?3*q:0);
+      const duration=Math.max(.425,Math.hypot(this.ball.x-x,this.ball.z-z)/speed);
+      const f=rallyDrive(this.ball,x,z,duration,q);
+      f.contact=f.time+clamp((-11.6-z)/f.afterZ,.052,.68*f.rise);
       style={...style,path:f};
     }
     super.strike(side,x,z,time,serve,q,style);
+    if(this.high)this.reaction=.035;
     if(side===-1&&this.f.jump){
       this.p.overhead=true;
       this.runTo.x=this.intercept.x-.55*this.opt.hand;
@@ -293,8 +317,8 @@ export class FullMatch extends Match {
     if(a===this.p&&this.high&&this.wide)this.runTo.x=.58*this.sideWanted;
     const player=a===this.p;
     const sliding=player&&this.high&&this.f.slide;
-    if(sliding&&this.left>.59)this.runTo.x=0;
-    if(sliding&&this.left<=.59&&!this.queued)this.runTo.x=this.intercept.x-1.14*this.sideWanted;
+    if(sliding&&this.left>.59&&Math.abs(a.x)<2.6)this.runTo.x=0;
+    if(sliding&&(this.left<=.59||Math.abs(a.x)>=2.6)&&!this.queued)this.runTo.x=this.intercept.x-1.14*this.sideWanted;
     super.move(a,dt);
     if(a!==this.p)return;
     advanceDive(this,a,this.high?this.intercept:null);
@@ -314,7 +338,7 @@ export class FullMatch extends Match {
     a.slide=a.slideAt?Math.max(0,1-(brake/.24)**2):0;
     if(air>.32)a.leapAt=null;
     if(brake>.24)a.slideAt=null;
-    a.load=this.high?clamp((1.28-this.left)/.96,0,1):0;
+    a.load=this.high?clamp((this.t+.035)/Math.max(.25,this.f.contact-.24),0,1):0;
     if(this.high&&!this.missed){
       a.wind=Math.max(a.wind,a.load);
       if(!this.queued)a.drive=0;

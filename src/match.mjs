@@ -295,7 +295,7 @@ export class Match {
     this.queued = null;
     const serving = this.phase === 'toss',
       volley = !serving && this.f.volley;
-    if (!serving && (this.duel || this.high) && ((this.high && (side!==this.sideWanted || (this.f.jump ? this.ball.y<2.3 || this.ball.y>3.48 : this.ball.y<.21 || this.ball.y>1.85))) || Math.abs(this.ball.x - this.p.x) > (this.p.dive?2.3:2.03) || Math.abs(this.ball.z - this.p.z) > 2.32)) {
+    if (!serving && (this.duel || this.high) && ((this.high && (side!==this.sideWanted || (this.f.jump ? this.ball.y<2.3 || this.ball.y>3.48 : this.ball.y<.21 || this.ball.y>2.24))) || Math.abs(this.ball.x - this.p.x) > (this.p.dive?2.3:2.03) || Math.abs(this.ball.z - this.p.z) > 2.32)) {
       this.missed = true;
       this.stats.tries++;
       this.p.hitAge = 0;
@@ -620,10 +620,10 @@ export class Match {
       x = a.net ? this.f.x * .36 : 0;
       z = a.side * (a.net ? 3.45 : 12.06);
     }
-    const vmax = a===this.p && receiving && this.f.slide ? 10.6 : a.side===1 && receiving && this.opt.motion ? 8.8 : a.side === 1 || this.warp ? 7.3 : receiving && this.f.drag ? (this.opt.hard?6.4:5.6) : this.opt.hard ? 3.94 : 3.47;
+    const vmax = a===this.p && receiving && this.high ? 12.5 : a.side===1 && receiving && this.opt.motion ? 8.8 : a.side === 1 || this.warp ? 7.3 : receiving && this.f.afterZ ? (this.opt.hard?8.3:7.4) : this.opt.hard ? 3.94 : 3.47;
     const vel = a.net && !receiving ? a.side === 1 ? 6.9 : 5.45 : receiving ? vmax : a.side === 1 ? vmax * .6 : this.opt.hard ? 1.19 : .88;
-    const sprint = a===this.p && receiving && this.f.slide;
-    a.dx = toward(a.dx, clamp((x - a.x) * (sprint?12:9), -vel, vel), dt * (sprint?56:32));
+    const sprint = a===this.p && receiving && this.high;
+    a.dx = toward(a.dx, clamp((x - a.x) * (sprint?12:9), -vel, vel), dt * (sprint?74:32));
     a.dz = toward(a.dz, clamp((z - a.z) * 8, -vel, vel), dt * 28);
     if(receiving && a.side===1 && this.queued){
       // Resolve the last adjustment steps against the new contact point.
@@ -762,7 +762,7 @@ export class Match {
 }
 export function practiceFeedback(drills, motion = false) {
   const count = kind => drills.filter(s => s.outcome === kind).length;
-  if (count('miss') >= 3) return '先练节奏，球落地时就开始引拍，绿圈亮起再挥。';
+  if (count('miss') >= 3) return '先练节奏，球过网时就开始引拍，绿圈亮起再挥。';
   if (count('out') >= 2) return '有几拍出了界，试着等圆圈再收紧一点。';
   if (drills.some(s => s.target === 0 && s.outcome === 'wide')) return motion ? '打中路时，手腕向前上方轻提，少往两侧带。' : '打中路时，按空格或点画面中央。';
   if (count('wide')) return motion ? '试着沿目标方向挥过身前，向左挥打左路，向右挥打右路。' : '先看远场目标，等绿圈亮起再选对应方向。';
