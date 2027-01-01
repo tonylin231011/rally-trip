@@ -14,13 +14,13 @@ export async function postcard(rows,mode){
   g=c.createLinearGradient(0,420,0,850);g.addColorStop(0,'rgba(6,21,50,0)');g.addColorStop(1,'#091833');c.fillStyle=g;c.fillRect(0,420,1600,480);
   const lime='#dcff40',light='#c5dbef';
   text('RALLY TRIP    /    挥拍去旅行',80,96,34,lime,'900',true);
-  text(mode==='warp'?'一球穿越':mode==='tour'?'环球赛纪念':t.name,72,275,106,'white','900',true);
-  text(mode==='tour'?rows.map(r=>courts[r.court].name).join('   /   '):t.en+'    ·    '+t.tag,80,349,32);
+  text(mode==='warp'?'一球穿越':(mode==='tour'||mode==='slam')?(mode==='slam'?'四大公开赛':'环球赛纪念'):t.name,72,275,106,'white','900',true);
+  text((mode==='tour'||mode==='slam')?rows.map(r=>r.major||courts[r.court].name).join('   /   '):t.en+'    ·    '+t.tag,80,349,32);
   const total=k=>rows.reduce((n,r)=>n+r.stats[k],0);
   const rate=Math.round(total('hits')*100/Math.max(1,total('tries')));
-  const score=mode==='warp'?best.stats.points+'':mode==='practice'?best.stats.legalReturns+' / 10':mode==='tour'?rows.filter(r=>r.won).length+' / '+rows.length:best.scores.join(' : ');
+  const score=mode==='warp'?best.stats.points+'':mode==='practice'?best.stats.legalReturns+' / 10':(mode==='tour'||mode==='slam')?rows.filter(r=>r.won).length+' / '+rows.length:best.scores.join(' : ');
   text(score,75,590,142,lime,'900',true);
-  text(mode==='warp'?'总分 · '+best.stats.streak+' 连击 · 穿越 '+best.stats.portals+' 次':mode==='practice'?'回到界内':mode==='tour'?'获胜站数':'最终比分',84,655,34);
+  text(mode==='warp'?'总分 · '+best.stats.streak+' 连击 · 穿越 '+best.stats.portals+' 次':mode==='practice'?'回到界内':(mode==='tour'||mode==='slam')?'获胜站数':'最终比分',84,655,34);
   if(mode==='quick'||mode==='tour'){
     rows.filter(r=>r.won).reverse().forEach((row,n)=>{
       c.save();c.translate(1440-n*151,609+(n%2)*21);c.rotate(.24-n*.21);

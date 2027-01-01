@@ -1,3 +1,4 @@
+import {SLAMS,slamSky} from './slams.mjs';
 /* 已转译至 ES2017 兼容旧平板浏览器；改代码时勿用 ?. ?? ??= ||= .at() 等新语法/API，或改后重新转译 */
 import {FullMatch as Match,DriveReader} from './drill.mjs';
 import { clamp, practiceFeedback } from './match.mjs';
@@ -47,7 +48,7 @@ function ensureGPU() {
 }
 const stored=read('passport',{});
 const log=stored && typeof stored==='object' && !Array.isArray(stored)?stored:{};
-for(const key of ['0','1','2']){
+for(const key of ['0','1','2','major0','major1','major2','major3']){
   if(!(key in log))continue;
   const value=log[key];
   if(!value||typeof value!=='object'||Array.isArray(value)){delete log[key];continue}
@@ -56,7 +57,41 @@ for(const key of ['0','1','2']){
 if(!Number.isFinite(log.warpBest))log.warpBest=0;
 opts.hand=opts.hand===-1?-1:1;
 const sfx = new Effects();
+const majors=[
+  ['澳网','MELBOURNE','墨尔本','硬地',0,'#087dd4','#005197',1],
+  ['法网','PARIS','巴黎','红土',2,'#d16a41','#9c4226',.92],
+  ['温网','LONDON','伦敦','草地',0,'#50984e','#266742',1.05],
+  ['美网','NEW YORK','纽约','硬地',1,'#304897','#26786c',1.02]
+].map(([name,en,tag,time,index,paint,ground,pace],id)=>({id,name,en,tag,time,index,paint,ground,pace,zone:'公开赛'}));
+const cast=[
+  ['可可','#753728','#ff514b',0],['桃兔','#f793b8','#f0418d',305],
+  ['薄荷熊','#54c9b5','#00a8ac',165],['星莓猫','#a08bea','#9155ee',254],
+  ['蜜糖团','#ffb84f','#ee8423',32]
+].map(([name,hair,top,hue],id)=>({id,name,hair,top,hue}));
+if(!Number.isInteger(opts.avatar)||!cast[opts.avatar])opts.avatar=0;
+let stage=0,firstStage=0;
+function roster(){
+  return '<div class="roster" aria-label="选择球员">'+cast.map(({name,hair,top,id})=>{
+    const accessory=[
+      '<circle cy="19" r="12"/>',
+      '<ellipse cy="15" rx="7" ry="15" transform="rotate(-15)"/>',
+      '<circle cy="21" r="11"/><circle cy="21" r="6" fill="#ffcdcc"/>',
+      '<path d="M-9 29L-7 6Q-4 4 11 23Z"/>',
+      '<circle cy="16" r="12"/><circle cy="15" r="6" fill="#fff4ba"/>'
+    ][id];
+    return `<button data-avatar="${id}" aria-pressed="${opts.avatar===id}"><svg viewBox="0 0 84 80" aria-hidden="true">
+      <circle cx="42" cy="44" r="35" fill="${top}" opacity=".3"/>
+      <g fill="${hair}">${id?[20,64].map(x=>'<g transform="translate('+x+' 0) scale('+(x===20?1:-1)+' 1)">'+accessory+'</g>').join(''):'<circle cx="42" cy="15" r="13"/>'}
+      <rect x="10" y="15" width="64" height="52" rx="26"/></g>
+      <ellipse cx="42" cy="47" rx="27" ry="22" fill="#ffe0cb"/>
+      <path d="M14 40Q16 12 42 18T70 40Q52 40 45 28Q34 40 14 40" fill="${hair}"/>
+      <path d="M23 78Q42 57 61 78" fill="${top}"/>
+      ${[31,53].map(x=>'<g transform="translate('+x+' 48)"><ellipse rx="4.6" ry="6.3" fill="#402542"/><circle cx="-1" cy="-2" r="2" fill="white"/><ellipse cy="9" rx="6" ry="2.5" fill="#ffa4a2"/></g>').join('')}
+      <path d="M38 55Q42 60 46 55" stroke="#91465a" fill="none" stroke-width="2"/></svg>${name}</button>`
+  }).join('')+'</div>';
+}
 const modes = {
+  slam:'四大公开赛',
   quick: '快速赛',
   practice: '练习场',
   tour: '环球赛',
@@ -120,8 +155,8 @@ let freeze = false,
 camera.hand = opts.hand;
 camera.compact = opts.compact;
 sfx.mute(!opts.sound);
-const sceneName = () => courts[court].name;
-const summary = () => mode === 'warp' ? '12 球挑战 · 每连回 2 球穿越一次，完美击球额外加 80 分' : mode === 'quick' ? '先得 5 分获胜 · 逐分轮换发球' : mode === 'tour' ? '环游三座球场 · 每站先得 2 分获胜' : '十球练习 · 先接四球，再瞄准六次';
+const sceneName = () => mode==='slam'?majors[stage].name:courts[court].name;
+const summary = () => mode==="slam"?"四站各抢 3 分 · 全胜夺取大满贯": mode === 'warp' ? '12 球挑战 · 每连回 2 球穿越一次，完美击球额外加 80 分' : mode === 'quick' ? '先得 5 分获胜 · 逐分轮换发球' : mode === 'tour' ? '环游三座球场 · 每站先得 2 分获胜' : '十球练习 · 先接四球，再瞄准六次';
 const inputName = () => control === 'motion' ? '体感' : control === 'touch' ? '触控' : '按键';
 const buttons = (...items) => '<div class="footer">' + items.join('') + '</div>';
 const title = (en, cn) => '<div class="kicker">' + en + '</div><h2 id="panelTitle">' + cn + '</h2>';
@@ -129,18 +164,21 @@ const close = '<button class="close" data-act="back" aria-label="关闭">' + I('
 const option = (a, ic, name, desc, best = false) => '<button class="option ' + (best ? 'best' : '') + '" data-act="' + a + '">' + I(ic) + '<div><strong>' + name + '</strong><small>' + desc + '</small></div>' + I('right') + '</button>';
 const all = sel => Array.from(document.querySelectorAll(sel));
 all('[data-icon]').forEach(el => el.innerHTML = icon(el.dataset.icon));
-$('venues').innerHTML = courts.map((t, i) => '<button data-court="' + i + '" class="venue"><img alt="" src="' + media('sky' + i + '.png') + '">' + I('check') + '<b>' + t.name + '</b></button>').join('');
+const originalVenues = courts.map((t, i) => '<button data-court="' + i + '" class="venue"><img alt="" src="' + media('sky' + i + '.png') + '">' + I('check') + '<b>' + t.name + '</b></button>').join('');
 function setCourt(i, play = true) {
-  court = (i + 3) % 3;
-  const c = courts[court];
+  const major=mode==='slam';
+  if(major)stage=(i+4)%4;
+  court = major?majors[stage].index:(i + 3) % 3;
+  const c = major?majors[stage]:courts[court];
+  const selected=major?stage:court;
   sfx.court = court;
   if (play) sfx.play('swap');
   all('#covers img').forEach((el, n) => el.classList.toggle('selected', n === court));
   all('.venue').forEach((el, n) => {
-    el.classList.toggle('selected', n === court);
-    el.setAttribute('aria-pressed', n === court);
+    el.classList.toggle('selected', n === selected);
+    el.setAttribute('aria-pressed', n === selected);
   });
-  setText('courtNo', '0' + (court + 1));
+  setText('courtNo', '0' + (selected + 1));
   setText('courtEn', c.en);
   setText('courtName', c.name);
   setText('place', c.tag);
@@ -152,11 +190,14 @@ function setCourt(i, play = true) {
 }
 function setMode(m) {
   mode = m;
+  $('venues').classList.toggle('majors',m==='slam');
+  $('venues').innerHTML=m==='slam'?majors.map(c=>`<button class="venue" data-court="${c.id}" style="--edge:${c.ground};--court:${c.paint}"><b>${c.name}</b><small>${c.time}${log['major'+c.id]?.wins?' · ★':''}</small></button>`).join(''):originalVenues;
+  setCourt(m==='slam'?stage:court,false);
   all('[data-mode]').forEach(el => {
     el.classList.toggle('selected', el.dataset.mode === m);
     el.setAttribute('aria-pressed', el.dataset.mode === m);
   });
-  $('start').querySelector('strong').textContent = m === 'warp' ? '开启穿越' : m === 'tour' ? '出发环游' : m === 'practice' ? '开始练习' : '开始比赛';
+  $('start').querySelector('strong').textContent = m==='slam'?'挑战四大公开赛':m === 'warp' ? '开启穿越' : m === 'tour' ? '出发环游' : m === 'practice' ? '开始练习' : '开始比赛';
 }
 function reflect() {
   save('options', opts);
@@ -200,7 +241,7 @@ function hide() {
 function selectInput() {
   ensureGPU();
   const portable = matchMedia('(pointer:coarse)').matches;
-  modal('input', title(modes[mode] + '   /   ' + courts[court].en, '选择操作方式') + '<p>' + sceneName() + '　·　' + summary() + '</p>' + option('simple', 'camera', '免校准开打', '摄像头感应动作 · 绿圈亮时挥手，不用举手或试挥', true) + option('motion', 'camera', '精准体感', '识别人体骨架 · 支持左右手和隔空操作', false) + option('direct', 'key', portable ? '触屏游玩' : '键盘 / 鼠标', portable ? '轻触抛球，点击画面左、中、右选择击球方向' : '按空格抛球，按 ←、空格、→ 击向左、中、右') + '<div class="line"><span>惯用手</span>' + pick('hand', '左手', '右手') + '</div>' + (mode === 'warp' ? '<div class="line">个人最高分 <strong>' + Number(log.warpBest || 0) + '</strong></div>' : mode === 'practice' ? '' : '<div class="line"><span>对手难度</span>' + pick('hard', '轻松', '竞技') + '</div>') + '<button class="link" data-act="help">查看玩法 ' + I('right') + '</button>');
+  modal('input', title(modes[mode] + '   /   ' + (mode==='slam'?majors[stage].en:courts[court].en), '选择球员与操作方式') + roster() + '<p>' + sceneName() + '　·　' + summary() + '</p>' + option('simple', 'camera', '免校准开打', '摄像头感应动作 · 绿圈亮时挥手，不用举手或试挥', true) + option('motion', 'camera', '精准体感', '识别人体骨架 · 支持左右手和隔空操作', false) + option('direct', 'key', portable ? '触屏游玩' : '键盘 / 鼠标', portable ? '轻触抛球，点击画面左、中、右选择击球方向' : '按空格抛球，按 ←、空格、→ 击向左、中、右') + '<div class="line"><span>惯用手</span>' + pick('hand', '左手', '右手') + '</div>' + (mode === 'warp' ? '<div class="line">个人最高分 <strong>' + Number(log.warpBest || 0) + '</strong></div>' : mode === 'practice' ? '' : '<div class="line"><span>对手难度</span>' + pick('hard', '轻松', '竞技') + '</div>') + '<button class="link" data-act="help">查看玩法 ' + I('right') + '</button>');
 }
 function pick(key, l, r) {
   const yes = key === 'hand' ? opts.hand === 1 : opts[key];
@@ -263,7 +304,7 @@ function home(keep = false) {
   $('rotate').hidden = true;
   match = null;
   rows = [];
-  setCourt(court, false);
+  if(mode==="slam")setMode(mode);else setCourt(court,false);
   $('start').focus({
     preventScroll: true
   });
@@ -555,7 +596,11 @@ function prepareCourt(index) {
   if(!arena.lite)arena.setLabView('high');
   arena.cancelTransition();
   $('portal').hidden = true;
-  arena.setCourt(index);
+  arena.major=mode==='slam'?majors[stage]:null;
+  arena.avatar=cast[opts.avatar];
+  if(!arena.lite)arena.p.outfit(arena.avatar);
+  if(arena.major)arena.setSlam(SLAMS[stage],slamSky(SLAMS[stage]));
+  else arena.setCourt(index);
   arena.resize();
   if (mode === 'warp') arena.warm();
 }
@@ -594,6 +639,7 @@ function launch(next = false) {
   $('tracker').hidden = control !== 'motion' || camera.simple;
   if (!next) {
     rows = [];
+    firstStage=stage;
     firstCourt = court;
   }
   $('home').hidden = true;
@@ -619,7 +665,8 @@ function launch(next = false) {
     practice: mode === 'practice',
     warp: mode === 'warp',
     hard: opts.hard && !['practice', 'warp'].includes(mode),
-    to: mode === 'tour' ? 2 : 5,
+    pace: mode==='slam'?majors[stage].pace:1,
+    to: mode==='slam'?3:mode === 'tour' ? 2 : 5,
     hand: opts.hand,
     slow: opts.slow,
     simple: control === 'motion' && camera.simple,
@@ -708,7 +755,7 @@ function event(k, v) {
   }
   if (k === 'warp') {
     if (v.swap) {
-      setCourt(court + 1);
+      setCourt((mode==="slam"?stage:court) + 1);
       arena.transition(court, match, opts);
     }
     setHTML('grade', '<strong>+' + v.award + '</strong><small>' + (v.swap ? '穿越 · ' + sceneName() : '再回一球穿越') + '</small>');
@@ -744,7 +791,7 @@ function finish() {
   var _court, _log$_court;
   const s = match.stats,
     r = {
-      court,
+      court,major:mode==='slam'?sceneName():null,
       stats: {
         ...s
       },
@@ -752,7 +799,7 @@ function finish() {
       won: match.scores[0] > match.scores[1]
     };
   rows.push(r);
-  const entry = (_log$_court = log[_court = court]) !== null && _log$_court !== void 0 ? _log$_court : log[_court] = {
+  const entry = (_log$_court = log[_court = mode==='slam'?'major'+stage:court]) !== null && _log$_court !== void 0 ? _log$_court : log[_court] = {
     wins: 0,
     best: 0,
     plays: 0
@@ -793,8 +840,8 @@ function practiceChart() {
 function showResult() {
   const r = rows[rows.length-1],
     s = r.stats;
-  const tour = mode === 'tour',
-    again = tour && rows.length < 3;
+  const slam=mode==='slam',tour = mode === 'tour',
+    again = slam?rows.length<4:tour && rows.length < 3;
   const wins = rows.filter(item => item.won).length;
   const stats = again ? [r] : rows;
   const total = k => stats.reduce((n, row) => n + row.stats[k], 0);
@@ -803,6 +850,11 @@ function showResult() {
   let headline = match.practice ? '十球练习完成' : r.won ? '比赛胜利！' : '惜败，再来一局';
   let score = match.practice ? s.legalReturns + ' / 10' : r.scores.join(' : ');
   let caption = match.practice ? '回到界内　·　完美击球 ' + s.perfect + ' 次' : r.won ? '已收集「' + sceneName() + '」印章' : '尝试把球打向对手的另一侧';
+  if(slam){
+    headline=again?(r.won?sceneName()+'夺冠！':sceneName()+'完赛'):wins===4?'大满贯冠军！':'四站完赛';
+    caption=rows.map(a=>a.major+' '+a.scores.join('–')).join('　');
+    if(!again)score=wins+' / 4 冠';
+  }
   if (tour && !again) {
     headline = wins >= 2 ? '环球冠军！' : '环球赛完成';
     score = wins + ' : ' + (3 - wins);
@@ -815,8 +867,8 @@ function showResult() {
   }
   const line = (val, txt) => '<div><b>' + val + '</b><span>' + txt + '</span></div>';
   const earned = !match.warp && !match.practice ? stats.filter(row => row.won) : [];
-  const awards = earned.length ? '<div class="trophies">' + earned.map(row => stampImage(row.court)).join('') + '</div>' : '';
-  modal('finish', title(modes[mode] + '   /   ' + sceneName(), headline) + awards + '<div class="result"><span>' + score + '</span><p>' + caption + '</p></div>' + '<div class="stats">' + line(match.warp ? s.streak : match.practice ? s.targets + '/6' : best('best'), match.warp ? '最高连击' : match.practice ? '目标命中' : '最长相持') + line(rate + '%', match.practice ? '触球率' : '击球率') + line(best('fast'), '最快 km/h') + '</div>' + (match.practice ? practiceChart() : '<p>完美击球 ' + total('perfect') + ' 次' + (again ? '　·　下一站 ' + courts[(court + 1) % 3].name : '') + '</p>') + buttons(control === 'motion' && !camera.simple ? button('lobby', '体感选场', 'secondary', 'camera') : button('home', '换球场', 'secondary', 'home'), button(again ? 'continue' : 'replay', again ? '前往下一站' : '再来一局', 'primary', again ? 'go' : 'retry')) + '<div class="links">' + (replay.best ? button('watch', '精彩回放', 'link', 'play') : '') + (control === 'motion' ? button('home', '关闭体感', 'link', 'close') : '') + button('card', '保存旅行明信片', 'link', 'download') + '</div>' + (control === 'motion' && !camera.simple ? '<p class="ghost">移动惯用手选择，停留一秒确认</p>' : ''), false, false);
+  const awards = slam?"":earned.length ? '<div class="trophies">' + earned.map(row => stampImage(row.court)).join('') + '</div>' : '';
+  modal('finish', title(modes[mode] + '   /   ' + sceneName(), headline) + awards + '<div class="result"><span>' + score + '</span><p>' + caption + '</p></div>' + '<div class="stats">' + line(match.warp ? s.streak : match.practice ? s.targets + '/6' : best('best'), match.warp ? '最高连击' : match.practice ? '目标命中' : '最长相持') + line(rate + '%', match.practice ? '触球率' : '击球率') + line(best('fast'), '最快 km/h') + '</div>' + (match.practice ? practiceChart() : '<p>完美击球 ' + total('perfect') + ' 次' + (again ? '　·　下一站 ' + (slam?majors[(stage+1)%4].name:courts[(court + 1) % 3].name) : '') + '</p>') + buttons(control === 'motion' && !camera.simple ? button('lobby', '体感选场', 'secondary', 'camera') : button('home', '换球场', 'secondary', 'home'), button(again ? 'continue' : 'replay', again ? '前往下一站' : '再来一局', 'primary', again ? 'go' : 'retry')) + '<div class="links">' + (replay.best ? button('watch', '精彩回放', 'link', 'play') : '') + (control === 'motion' ? button('home', '关闭体感', 'link', 'close') : '') + button('card', '保存旅行明信片', 'link', 'download') + '</div>' + (control === 'motion' && !camera.simple ? '<p class="ghost">移动惯用手选择，停留一秒确认</p>' : ''), false, false);
 }
 function playClip() {
   if (!replay.play()) return;
@@ -837,7 +889,7 @@ function alignClip() {
   if (arena.index !== place) arena.setCourt(place);
 }
 function exitClip() {
-  if (arena.index !== court) arena.setCourt(court);
+  if (mode!=='slam'&&arena.index !== court) arena.setCourt(court);
   arena.cancelTransition();
   screen = 'play';
   $('hud').hidden = false;
@@ -864,8 +916,8 @@ function hud() {
     practice = m.practice,
     handFree = control === 'motion',
     touch = control === 'touch';
-  setText('boardLabel', practice ? '练习场 · ' + Math.min(10, m.index + 1) + '/10' : (mode === 'tour' ? '第 ' + (rows.length + 1) + ' 站' : '快速赛') + ' · 抢 ' + m.opt.to + ' 分');
-  setText('name1', practice ? '界内' : '我方');
+  setText('boardLabel', practice ? '练习场 · ' + Math.min(10, m.index + 1) + '/10' : (mode==='slam'?sceneName()+' '+(rows.length+1)+'/4':mode === 'tour' ? '第 ' + (rows.length + 1) + ' 站' : '快速赛') + ' · 抢 ' + m.opt.to + ' 分');
+  setText('name1', practice ? '界内' : cast[opts.avatar].name);
   setText('name2', practice ? '目标' : '对手');
   setText('score1', practice ? m.stats.legalReturns : m.scores[0]);
   setText('score2', practice ? m.stats.targets : m.scores[1]);
@@ -1059,10 +1111,10 @@ function action(a) {
       home();
       break;
     case 'prev':
-      setCourt(court - 1);
+      setCourt((mode==="slam"?stage:court) - 1);
       break;
     case 'next':
-      setCourt(court + 1);
+      setCourt((mode==="slam"?stage:court) + 1);
       break;
     case 'sound':
       opts.sound = !opts.sound;
@@ -1136,11 +1188,11 @@ function action(a) {
       resume();
       break;
     case 'continue':
-      setCourt(court + 1);
+      setCourt((mode==="slam"?stage:court) + 1);
       launch(true);
       break;
     case 'replay':
-      setCourt(firstCourt);
+      setCourt(mode==="slam"?firstStage:firstCourt);
       launch();
       break;
     case 'watch':
@@ -1167,6 +1219,10 @@ document.addEventListener('click', e => {
   sfx.unlock();
   sfx.play('click');
   const d = el.dataset;
+  if(d.avatar!=null){
+    opts.avatar=+d.avatar;reflect();
+    all('[data-avatar]').forEach(el=>el.setAttribute('aria-pressed',el.dataset.avatar===d.avatar));
+  }
   if (d.court != null) setCourt(+d.court);
   if (d.mode) setMode(d.mode);
   if (d.act) action(d.act);
@@ -1211,7 +1267,7 @@ window.addEventListener('keydown', e => {
   if (screen === 'home') {
     if (k === 'ArrowLeft' || k === 'ArrowRight') {
       e.preventDefault();
-      setCourt(court + (k === 'ArrowLeft' ? -1 : 1));
+      setCourt((mode==="slam"?stage:court) + (k === 'ArrowLeft' ? -1 : 1));
     }
     if (k === 'Enter' && document.activeElement === document.body) action('start');
     return;

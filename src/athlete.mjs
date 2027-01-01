@@ -79,6 +79,7 @@ function part(parent, material = fabric) {
   }
   return {
     oval,
+    form,
     profile,
     tube,
     finish
@@ -296,6 +297,55 @@ export class Player {
       };
     });
     this.racket = makeRacket(this.root, girl, this.look);
+  }
+  outfit(hero){
+    if(!hero||this.hero===hero.id)return;
+    this.hero=hero.id;
+    if(this.ears){
+      this.head.remove(this.ears);
+      this.ears.geometry.dispose();
+      this.ears=null;
+    }
+    const palette=new Map();
+    if(hero.id){
+      for(const key of [0x542419,0x783824,0x652c1c,0x743921,0x602918,0x763324,0x512316])
+        palette.set(key,new T.Color(hero.hair).multiplyScalar(key===0x542419?.83:1));
+      for(const key of [coral,0xd6292a,0xe83334,0xff6953,0xff9193,0xe52b32,0xff6051,0xff8172])palette.set(key,new T.Color(hero.top));
+      palette.set(mint,new T.Color(0xffedaa));
+    }
+    const color=new T.Color();
+    this.root.traverse(mesh=>{
+      if(!mesh.isMesh)return;
+      const attr=mesh.geometry.attributes.color;
+      if(!attr)return;
+      const base=mesh.userData.original||(mesh.userData.original=attr.array.slice());
+      attr.array.set(base);
+      if(hero.id)for(let i=0;i<attr.count;i++){
+        const tint=palette.get(color.fromArray(base,i*3).getHex());
+        if(tint)attr.setXYZ(i,tint.r,tint.g,tint.b);
+      }
+      attr.needsUpdate=true;
+    });
+    this.hair.visible=!hero.id;
+    this.head.scale.setScalar(hero.id?1.09:1);
+    if(!hero.id)return;
+    const hat=part(this.head);
+    for(const d of [-1,1]){
+      const x=d*.282;
+      if(hero.id===1){
+        hat.oval(cream,x,.46,.04,.093,.249,.083,[0,0,-d*.24]);
+        hat.oval(hero.hair,x,.47,.097,.055,.171,.036,[0,0,-d*.24]);
+      }else if(hero.id===3){
+        hat.form(new T.ConeGeometry(.17,.42,5),hero.hair,V(x,.425,.15),[0,0,-d*.27]);
+        hat.oval(0xffbbd8,x,.4,.269,.056,.095,.028);
+      }else{
+        hat.oval(hero.hair,x,.365,.14,.18,.19,.165);
+        hat.oval(hero.id===2?0xffc7cb:cream,x,.38,.288,.103,.113,.045);
+      }
+      hat.oval(hero.top,d*.072,.18,.372,.093,.058,.045,[0,0,d*.45]);
+    }
+    hat.oval(0xffea92,0,.18,.409,.047,.047,.042);
+    this.ears=hat.finish();
   }
   pose(a, match, hand) {
     const side = a.side,

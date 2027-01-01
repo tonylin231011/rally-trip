@@ -221,7 +221,7 @@ export class Drill extends Match {
 // Full court rallies use the same impact model in both directions.
 // Curvature is specified in court units. Keep acceleration continuous
 // across the bounce and lose energy on both axes at contact.
-function rallyDrive(from,x,z,time,power,jump=false){
+function rallyDrive(from,x,z,time,power,jump=false,pace=1){
   const f=flight({...from},x,z,time);
   const curve=jump?32:10+10*power;
   const g=Math.max(f.g,curve/(time*time));
@@ -230,10 +230,11 @@ function rallyDrive(from,x,z,time,power,jump=false){
   f.afterG=f.g=g;
   const down=g*time-f.vy;
   f.bounceV=down*(jump?.83:.71+.09*power);
+  const carry=(jump?.73:.74+.18*power)*pace;
+  f.bounceV*=1+(1-pace)*.6;
   f.rise=f.bounceV/g;
   f.height=.5*f.bounceV*f.rise;
   f.second=time+2*f.rise;
-  const carry=jump?.73:.74+.18*power;
   f.afterZ=f.vz*carry;
   f.afterX=f.vx*carry;
   f.resistance=.42;
@@ -381,7 +382,7 @@ export class FullMatch extends Match {
         const landing=jump?5.4:clamp(7.9+(z-8)*.35-.65*pressure,6.9,8);
         const bx=this.ball.x+(endX-this.ball.x)*(landing-this.ball.z)/(11.2-this.ball.z);
         const duration=Math.max(jump?.65:.48,Math.hypot(landing-this.ball.z,bx-this.ball.x)/speed);
-        const f=rallyDrive(this.ball,bx,landing,duration,pressure,jump);
+        const f=rallyDrive(this.ball,bx,landing,duration,pressure,jump,this.opt.pace);
         f.jump=jump;
         f.slide=!this.wide&&!f.jump&&Math.abs(endX)>2.6&&turn%2===0;
         const travel=-Math.log1p(-f.resistance*(11.2-landing)/f.afterZ)/f.resistance;
@@ -391,7 +392,7 @@ export class FullMatch extends Match {
     }else if(baseline&&!this.cpu.net&&this.ball.z>6){
       const speed=20+25*q+(this.perfect?3*q:0);
       const duration=Math.max(.425,Math.hypot(this.ball.x-x,this.ball.z-z)/speed);
-      const f=rallyDrive(this.ball,x,z,duration,q);
+      const f=rallyDrive(this.ball,x,z,duration,q,false,this.opt.pace);
       f.contact=f.time+clamp((-11.6-z)/f.afterZ,.052,.68*f.rise);
       style={...style,path:f};
     }

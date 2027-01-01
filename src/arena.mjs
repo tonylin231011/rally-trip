@@ -601,7 +601,8 @@ export class Arena {
     }
   }
   setPlayerLook(look) {
-    if (this.lite || !this.p || globalThis.RALLY_TOUCH) return;
+    if(globalThis.RALLY_TOUCH)return;
+    if (this.lite || !this.p) return;
     this.scene.remove(this.p.root);
     this.p.root.traverse(o => {
       if (o.geometry) o.geometry.dispose();
@@ -978,7 +979,20 @@ export class Arena {
                     clamp(cy-y+sy*offset,-sy*.32,sy*.32)*fade);
       }
       c.scale(flip, 1);
+      const hero=side===1&&this.avatar;
+      if(hero?.id)c.filter='hue-rotate('+hero.hue+'deg)';
       c.drawImage(img, ax, ay, tw, th, -unit * 1.86, -sy * 2.84, unit * 3.72, sy * 3.10);
+      if(hero?.id){
+        c.filter='none';
+        c.scale(unit,sy);
+        c.translate(0,-1.77+.13*a.wind);
+        for(const d of [-1,1]){
+          c.fillStyle=hero.hair;c.beginPath();
+          if(hero.id===3){c.moveTo(d*.12,0);c.lineTo(d*.31,-.32);c.lineTo(d*.38,.04)}
+          else c.ellipse(d*.21,-.08,.115,hero.id===1?.26:.125,d*.25,0,tau);
+          c.fill();
+        }
+      }
       c.restore();
     }
   }

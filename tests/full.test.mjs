@@ -90,3 +90,10 @@ test('harder rallies shorten the exchange and kick higher on both sides',()=>{
     assert.ok(f.bounceV<f.g*f.time-f.vy);
   }
 });
+test('clay carries less than grass and kicks higher with the same input',()=>{
+  const feeds=[.92,1,1.05].map(pace=>play({pace,practice:true},m=>m.high,false).m.f);
+  for(let i=1;i<feeds.length;i++){
+    assert.ok(feeds[i].afterZ>feeds[i-1].afterZ);
+    assert.ok(feeds[i].height<feeds[i-1].height);
+  }
+});
