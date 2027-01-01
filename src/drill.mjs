@@ -38,7 +38,10 @@ export class DriveReader {
   }
 }
 // Parameterize the same arc by distance, so drag never moves the landing spot.
+// New lab paths use the physical bounce sampler below. The legacy formula is
+// kept only for old callers that do not define afterVy.
 export function returnBall(f,t){
+  if(f.afterVy!=null)return incomingBall(f,t);
   if(t<=f.time)return sample(f,t+f.drag*t*(1-t/f.time));
   const b=sample(f,t),u=t-f.time;
   b.y=.065+f.bounceV*u-.5*f.afterG*u*u;
@@ -46,16 +49,99 @@ export function returnBall(f,t){
   b.x=f.x+f.vx*travel;b.z=f.z+f.vz*travel;
   return b;
 }
-// Both horizontal axes keep the incoming heading. Integrating linear drag
-// gives a fast skid out of the bounce and a smooth approach to the racket.
+// Incoming balls bounce like a real ball: the horizontal component keeps its
+// heading and sheds speed to the court and to air drag, while the vertical
+// component rebounds with the surface's restitution and falls under gravity.
+// After the second bounce the ball keeps making smaller bounces and then rolls
+// to rest, instead of hanging in the air or sliding at a fixed height.
 export function incomingBall(f,t){
   if(t<f.time)return sample(f,t);
-  const u=t-f.time;
-  const travel=-Math.expm1(-f.resistance*u)/f.resistance;
+  if(f.afterVy==null){
+    const u=t-f.time;
+    const travel=-Math.expm1(-f.resistance*u)/f.resistance;
+    return {x:f.x+f.afterX*travel,z:f.z+f.afterZ*travel,y:R+Math.max(0,u*(f.bounceV-.5*f.afterG*u))};
+  }
+  const g=f.g,k=f.resistance;
+  let u=t-f.time,x=f.x,z=f.z,vx=f.afterVX,vz=f.afterVZ,vy=f.afterVy;
+  for(let n=0;n<4;n++){
+    const rise=vy/g;
+    if(rise<.035)break;
+    const air=2*rise;
+    if(u<=air){
+      const travel=(1-Math.exp(-k*u))/k;
+      return {x:x+vx*travel,z:z+vz*travel,y:R+Math.max(0,vy*u-.5*g*u*u)};
+    }
+    const travel=(1-Math.exp(-k*air))/k,decay=Math.exp(-k*air);
+    x+=vx*travel;z+=vz*travel;vx*=decay*.84;vz*=decay*.84;vy*=.54;u-=air;
+  }
+  // Rolling: exponential friction only, on the ground.
+  const roll=(1-Math.exp(-Math.max(0,u)*2.6))/2.6;
+  return {x:x+vx*roll,z:z+vz*roll,y:R};
+}
+// Shared bounce constants. Court surfaces change both the vertical kick and
+// how much forward speed survives the bounce.
+export function bounceParams(surf=NEUTRAL_SURFACE,boost=1){
   return {
-    x:f.x+f.afterX*travel,z:f.z+f.afterZ*travel,
-    y:R+Math.max(0,u*(f.bounceV-.5*f.afterG*u))
+    rest:clamp(.78*(surf.bounce??1)*boost,.42,1.02),
+    keep:clamp(.78*(surf.carry??1),.58,.93),
+    drag:clamp(.34+(surf.resistance||0),.18,.58)
   };
+}
+export function bounceTravel(u,k){return (1-Math.exp(-k*u))/k}
+function bounceContactU(vy,g,height){
+  // Descending crossing of the requested contact height. If the bounce is
+  // too low to reach it, meet the ball near the top of its arc instead.
+  const maxY=R+vy*vy/(2*g),want=R+Math.max(.18,height);
+  const target=Math.min(want,R+(maxY-R)*.9),disc=vy*vy-2*g*(target-R);
+  const u=(vy+Math.sqrt(Math.max(0,disc)))/g;
+  return clamp(u,.045,1.9*vy/g);
+}
+function contactU(f,targetY=.94,contactZ=null){
+  const g=f.g,vy=f.afterVy,rise=f.rise,k=f.resistance;
+  let u=null;
+  if(contactZ!=null){
+    const dir=Math.sign(f.afterVZ),v=Math.abs(f.afterVZ);
+    // Prefer a strike at the baseline. If a deep, fast ball skids too low
+    // there, let the receiver step back up to 1.9 m rather than guessing a
+    // spot far outside the court.
+    for(let step=0;step<3&&v>.1;step++){
+      const D=(contactZ+dir*step*1.0-f.z)*dir,q=D*k/v;
+      if(D>0&&q<.92){
+        const uu=-Math.log(1-q)/k,y=R+vy*uu-.5*g*uu*uu;
+        if(uu<=1.9*rise&&y>.32){u=clamp(uu,.04,1.9*rise);break}
+      }
+    }
+  }
+  if(u==null)u=bounceContactU(vy,g,targetY);
+  u=Math.min(u,1.65*rise);
+  // A fast angled ball crosses the sideline before it reaches the baseline.
+  // Meet it at the line while it is still playable instead of letting it
+  // drift two metres wide and become an impossible "未够到球" at the back wall.
+  if(contactZ!=null&&Math.abs(f.afterVX)>.2){
+    const edge=3.86,D=x=>Math.max(0,(1-Math.exp(-k*x))/k);
+    const xs=f.x+f.afterVX*D(u);
+    if(Math.abs(xs)>edge){
+      // Landings that are already near the line are met right off the bounce.
+      let ux=.04;
+      if(Math.abs(f.x)<edge){
+        const need=(edge-Math.abs(f.x))/Math.abs(f.afterVX);
+        if(need>0&&need*k<.98)ux=Math.max(.04,-Math.log(1-need*k)/k);
+      }
+      u=Math.min(u,ux);
+    }
+  }
+  return u;
+}
+export function setBounce(f,{rest,keep,drag,targetY=.94,vy1=null,contactZ=null,maxApex=null}){
+  const g=f.g,vDown=Math.max(.5,g*f.time-f.vy);
+  let vr=vy1!=null?vy1:clamp(vDown*rest,1.8,9.6);
+  if(vy1==null&&maxApex!=null)vr=Math.min(vr,Math.sqrt(2*g*Math.max(.25,maxApex-R)));
+  f.afterVy=f.bounceV=vr;f.afterG=g;f.rise=vr/g;f.height=vr*vr/(2*g);
+  f.afterVX=f.afterX=f.vx*keep;f.afterVZ=f.afterZ=f.vz*keep;f.resistance=drag;
+  f.second=f.time+2*f.rise;f.keep=keep;f.rest=rest;f.bounceDrag=drag;
+  f.contact=f.time+contactU(f,targetY,contactZ);
+  f.sampler=incomingBall;
+  return f;
 }
 export const NEUTRAL_SURFACE = { pace: 1, bounce: 1, afterG: 1, carry: 1, slide: 1, resistance: 0 };
 export const NEUTRAL_PROFILE = { power: 1, control: 1, speed: 1, slice: 1, smash: 1, flat: 1, slide: 1 };
@@ -155,7 +241,7 @@ export class Drill extends Match {
     const shot=jump?'腾空扣杀':lob?'挑高球':slice?'切削放短':side===this.opt.hand?'正手':'反手';
     const saved=!!stretch||(this.action==='slide'&&p.slide>.25);
     Object.assign(p,{hitAge:0,swingSide:side,hitHeight:b.y,contact:{...b},overhead:jump,lob,slice,rim,force:u});
-    this.speed=Math.round(3.6*Math.hypot(f.vx,f.vz)*(1+f.drag));
+    this.speed=Math.round(3.6*Math.hypot(f.vx,f.vz)*(1+(f.airDrag||0)));
     this.emit('hit',{side:1,stroke:side,shot,action:this.action,save:saved,overhead:jump,slice,lob,q:u,power:q,sweet,rim,x,z,error,speed:this.speed,position:{...b}});
   }
   step(dt){
@@ -243,92 +329,87 @@ function rallyDrive(from,x,z,time,power,jump=false,pace=1){
 }
 
 function highFeed(from,endX,depth,speed,surf=NEUTRAL_SURFACE){
-    const contactZ=11.2;
-    const z=4.05+(depth-8)*1.25;
-    const slope=(endX-from.x)/(contactZ-from.z);
-    const x=from.x+slope*(z-from.z);
-    const duration=Math.hypot(z-from.z,x-from.x)*3.6/(speed*surf.pace);
-    const f=flight(from,x,z,duration);
-    // Keep a descending approach even at the fastest shallow setting.
-    const g=clamp(10.6/(duration*duration),f.g,48);
-    f.clearance+=(g-f.g)*f.tn*(duration-f.tn)/2;
-    f.vy+=(g-f.g)*duration/2;f.g=g;
-    if(f.clearance<.14){
-      const extra=2*(.14-f.clearance)/(f.tn*(duration-f.tn));
-      f.g+=extra;f.vy+=extra*duration/2;f.clearance=.14;
-    }
-    // Surface changes the height of the kick without moving the contact time.
-    f.rise=.474;f.height=3.65*surf.bounce;
-    f.afterG=2*f.height/(f.rise*f.rise);
-    f.bounceV=f.rise*f.afterG;
-    f.second=f.time+2*f.rise;
-    f.contact=f.time+.877;
-    f.resistance=clamp(clamp(.77+(speed-90)*.009,.37,.90)+surf.resistance,.28,.96);
-    f.afterZ=(contactZ-z)*f.resistance/-Math.expm1(-f.resistance*(f.contact-f.time));
-    f.afterX=f.afterZ*slope;
-    return f;
+  const contactZ=11.1,contactX=endX;
+  const z=4.05+(depth-8)*1.25;
+  // The feed travels on a straight line from the machine through the landing
+  // spot toward the hitter. The old version ignored forward momentum at the
+  // bounce and launched the ball almost straight up to 3.65 m; now the bounce
+  // is a real rebound: modest apex, forward skid and a descending strike.
+  const landX=contactX*(z-from.z)/(contactZ-from.z);
+  const duration=Math.hypot(z-from.z,landX-from.x)*3.6/(speed*surf.pace);
+  const f=flight(from,landX,z,duration);
+  // Keep a clean net clearance without changing gravity: the old version
+  // boosted g to 28 m/s^2 here to manufacture a steep descent, which made the
+  // rebound launch nearly vertical. A real feed just clears the tape.
+  if(f.clearance<.14){
+    const extra=2*(.14-f.clearance)/(f.tn*(duration-f.tn));
+    f.g+=extra;f.vy+=extra*duration/2;f.clearance=.14;
+  }
+  const bp=bounceParams(surf);
+  return setBounce(f,{...bp,targetY:.96,contactZ:11.1,maxApex:1.28*clamp(surf.bounce,.85,1.1)});
 }
 
 function smashFeed(from,side,depth,speed,surf=NEUTRAL_SURFACE){
-    const contactZ=10.95,z=5.15+(depth-8)*.55,endX=side*(1.7+(depth-8)*.12);
-    const duration=(1.19+(90-speed)*.001)/surf.pace;
-    const f=flight(from,endX,z,duration);
-    if(f.clearance<.3){
-      const extra=2*(.3-f.clearance)/(f.tn*(duration-f.tn));
-      f.g+=extra;f.vy+=extra*duration/2;f.clearance=.3;
-    }
-    const apex=(3.18+(depth-8)*.06+clamp((speed-90)*.0009,-.04,.04))*clamp(surf.bounce,.92,1.06);
-    f.afterG=20*surf.afterG;
-    f.rise=Math.sqrt(2*(apex-R)/f.afterG);
-    f.height=apex;f.bounceV=f.afterG*f.rise;
-    f.second=duration+2*f.rise;f.contact=duration+f.rise;
-    f.resistance=.55;
-    const travel=-Math.expm1(-f.resistance*f.rise)/f.resistance;
-    f.afterZ=(contactZ-z)/travel;
-    f.afterX=(side*(2.85+(depth-8)*.15)-endX)/travel;
-    f.jump=true;
-    return f;
+  const contactZ=10.95,contactX=side*(1.7+(depth-8)*.12),z=4.8;
+  const bp=bounceParams(surf),g=11.6;
+  // A practice lob: steep moonball descent, then a high kick above smash height.
+  const apex=2.95*clamp(surf.bounce,.92,1.06),vy1=Math.sqrt(2*g*Math.max(1.2,apex-R));
+  const rise=vy1/g,yC=apex*.88,uC=rise+Math.sqrt(2*Math.max(.05,apex-yC)/g);
+  const T=clamp(1.18+(90-speed)*.0012,1.05,1.3);
+  const A=bp.keep*bounceTravel(uC,bp.drag)/T;
+  const landZ=(contactZ+from.z*A)/(1+A),landX=contactX/(1+A);
+  const f=flight(from,landX,landZ,T);
+  if(f.clearance<.3){
+    const extra=2*(.3-f.clearance)/(f.tn*(T-f.tn));
+    f.g+=extra;f.vy+=extra*T/2;f.clearance=.3;
+  }
+  setBounce(f,{...bp,targetY:yC,vy1,contactZ});
+  f.contact=T+uC;f.jump=true;
+  return f;
 }
 
-function drivePath(b,x,z,u,sweet,rim,lob,slice=false,prof=NEUTRAL_PROFILE,surf=NEUTRAL_SURFACE){
-    const pace=clamp(surf.pace*(prof.power||1)*(slice?1:lob?.995:(prof.flat||1)),.78,1.24);
-    const time=slice?(b.z-z)/((11+16*u)*pace):(b.z-z)/((14+25*u+(sweet?2*u:0))*pace)+(lob?.62:0);
-    const f=flight({...b},x,z,time);
-    const r=f.tn/time;
-    // Add topspin for driven shots. Keep the requested travel time and
-    // landing point while lifting the launch angle to clear the tape.
-    const floor=slice?.12:.105;
-    if(!rim&&f.clearance<floor){
-      const extra=2*(floor-f.clearance)/(time*time*r*(1-r));
-      f.g+=extra;f.vy+=extra*time/2;f.clearance=floor;
-    }
-    f.drag=slice?.27:lob?.05:rim?.09:.18+.08*u;
-    f.retained=(slice?.47:.58)*(1-f.drag)*surf.carry;
-    f.afterG=(slice?21:24)*surf.afterG;
-    f.bounceV=(slice?4.4+1.7*u:8.3+3.9*u)*surf.bounce;
-    f.second=time+2*f.bounceV/f.afterG;
-    const a=1+f.drag;
-    f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
-    return f;
+export function drivePath(b,x,z,u,sweet,rim,lob,slice=false,prof=NEUTRAL_PROFILE,surf=NEUTRAL_SURFACE){
+  const pace=clamp(surf.pace*(prof.power||1)*(slice?1:lob?.995:(prof.flat||1)),.78,1.24);
+  const dist=Math.hypot(x-b.x,z-b.z);
+  // Launch speeds in m/s. Medium rally drives leave the racket around 75 km/h
+  // and heavy drives around 95 km/h: lively enough to feel like tennis, slow
+  // enough that the ball can be read, bounced and returned in a normal rhythm.
+  const launch=slice?(15+6*u)*pace:lob?(12.5+4.5*u)*pace:(16+8.5*u+(sweet?1.2*u:0))*pace;
+  const time=dist/launch+(lob?.22:0);
+  const f=flight({...b},x,z,time);
+  const r=f.tn/time;
+  const floor=slice?.12:.115;
+  if(!rim&&f.clearance<floor){
+    const extra=2*(floor-f.clearance)/(time*time*r*(1-r));
+    f.g+=extra;f.vy+=extra*time/2;f.clearance=floor;
+  }
+  const bp=bounceParams(surf);
+  let rest=bp.rest,keep=bp.keep,drag=bp.drag;
+  if(slice){rest*=.64;keep*=.8;drag+=.1}
+  if(lob){rest*=1.12;keep*=.95}
+  if(rim){rest*=.82;keep*=.9}
+  setBounce(f,{rest:clamp(rest,.36,1.0),keep:clamp(keep,.52,.94),drag:clamp(drag,.18,.62),targetY:lob?1.14:.92,contactZ:Math.sign(z)*12.2});
+  f.launch=launch;f.netTime=f.tn;
+  return f;
 }
 
-function smashPath(b,x,z,u,sweet,prof=NEUTRAL_PROFILE,surf=NEUTRAL_SURFACE){
-    const pace=clamp(surf.pace*(prof.power||1)*(prof.smash||1),.78,1.26);
-    const time=Math.hypot(x-b.x,z-b.z)/((31+22*u+(sweet?3:0))*pace);
-    const f=flight({...b},x,z,time);
-    const r=f.tn/time;
-    if(f.clearance<.12){
-      const extra=2*(.12-f.clearance)/(time*time*r*(1-r));
-      f.g+=extra;f.vy+=extra*time/2;f.clearance=.12;
-    }
-    f.drag=.06;f.retained=.62*(1-f.drag)*surf.carry;f.afterG=28*surf.afterG;
-    f.bounceV=(7.4+2.8*u)*surf.bounce;f.second=time+2*f.bounceV/f.afterG;
-    const a=1+f.drag;
-    f.netTime=2*f.tn/(a+Math.sqrt(a*a-4*f.drag*r));
-    return f;
+export function smashPath(b,x,z,u,sweet,prof=NEUTRAL_PROFILE,surf=NEUTRAL_SURFACE){
+  const pace=clamp(surf.pace*(prof.power||1)*(prof.smash||1),.78,1.26);
+  const dist=Math.hypot(x-b.x,z-b.z);
+  const launch=(26+12*u+(sweet?2:0))*pace,time=dist/launch;
+  const f=flight({...b},x,z,time);
+  const r=f.tn/time;
+  if(f.clearance<.12){
+    const extra=2*(.12-f.clearance)/(time*time*r*(1-r));
+    f.g+=extra;f.vy+=extra*time/2;f.clearance=.12;
+  }
+  const bp=bounceParams(surf);
+  setBounce(f,{rest:clamp(bp.rest*.9,.36,1),keep:clamp(bp.keep*.92,.5,.92),drag:bp.drag*.8,targetY:.96,contactZ:Math.sign(z)*12.2});
+  f.launch=launch;f.netTime=f.tn;
+  return f;
 }
 
-function advanceDive(game,p,dest){
+export function advanceDive(game,p,dest){
     // Start the rescue on the falling ball. Only a real swing can return it.
     if(game.wide&&dest&&!p.dive&&game.left<=.415){
       p.dive={start:game.clock+game.left-.035,dir:game.sideWanted,landed:false};

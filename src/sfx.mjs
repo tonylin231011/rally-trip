@@ -115,7 +115,8 @@ export class Effects{
     if(k==='toss')this.tick(218,652,.16,.09);
     if(k==='click')this.tick(920,530,.078,.16);
     if(k==='swap'){this.tick(469,2300,.23,.16,0,0,true);this.tick(681,421,.123,.18,.04)}
-    if(k==='fault'||k==='point'&&v.winner===-1)this.tick(191,71,.36,.25);
+    if(k==='fault'||k==='doubleFault'||k==='point'&&v.winner===-1)this.tick(191,71,.36,.25);
+    if(k==='let'||k==='click')this.tick(k==='let'?880:920,k==='let'?420:530,.11,.15,0,0,true);
     if(k==='point'&&v.winner===1){
       this.tick(540,1610,.41,.21);this.tick(1700,530,.96,.22,0,0,true);
       if(this.court===1)this.tick(197,414,1.28,.17,.096);

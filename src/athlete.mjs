@@ -102,9 +102,10 @@ function makeHead(parent, girl, look = DEFAULT_LOOK) {
     finish
   } = part(parent, gloss);
   const skin = look.skin || 0xffb17c;
-  const accent = look.accent || mint;
-  const hair = girl ? (look.hair || 0x542419) : 0x222137,
-    light = girl ? (look.hairLight || 0x783824) : 0x373453;
+  const styled = girl || look.custom;
+  const accent = styled ? (look.accent || mint) : 0xffae27;
+  const hair = styled ? (look.hair || 0x542419) : 0x222137,
+    light = styled ? (look.hairLight || 0x783824) : 0x373453;
   oval(skin, 0, -.018, -.045, .322, .323, .306, [], 32);
   oval(hair, 0, .066, .036, .359, .346, .338, [], 32);
   for (const d of [-1, 1]) {
@@ -134,7 +135,7 @@ function makeHead(parent, girl, look = DEFAULT_LOOK) {
   } else {
     for (let i = -3; i <= 3; i++) oval(i % 2 ? light : hair, i * .079, .309 - abs(i) * .022, -.05, .108, .2 - abs(i) * .012, .2, [.12, 0, -.46], 14);
     oval(cream, 0, .173, 0, .373, .079, .375);
-    oval(0x336bff, 0, .177, 0, .376, .036, .378);
+    oval(look.custom ? accent : 0x336bff, 0, .177, 0, .376, .036, .378);
   }
   return finish();
 }
@@ -164,9 +165,10 @@ function body(parent, girl, look = DEFAULT_LOOK) {
     finish
   } = part(parent);
   const skin = look.skin || 0xffb17c;
-  const top = girl ? (look.top || coral) : 0x2446c4;
-  const topDark = girl ? (look.topDark || 0xd6292a) : navy;
-  const topLight = girl ? (look.topLight || 0xff6051) : 0xff6051;
+  const styled = girl || look.custom;
+  const top = styled ? (look.top || coral) : 0x2446c4;
+  const topDark = styled ? (look.topDark || 0xd6292a) : navy;
+  const topLight = styled ? (look.topLight || 0xff6051) : 0xff6051;
   profile(top, [[.008, .148, .129], [.047, .217, .179], [.163, .187, .152], [.312, .23, .16], [.398, .247, .157], [.456, .17, .113], [.458, 0]]);
   profile(topDark, [[-.006, .186, .15], [.022, .211, .169], [.07, .217, .181]]);
   oval(skin, 0, .501, 0, .095, .131, .104);
@@ -186,8 +188,8 @@ function makeRacket(parent, girl, look = DEFAULT_LOOK) {
     oval,
     finish
   } = part(parent, gloss);
-  const accent = girl ? (look.accent || mint) : 0xffae27;
-  const frame = girl ? (look.frame || navy) : navy;
+  const accent = (girl || look.custom) ? (look.accent || mint) : 0xffae27;
+  const frame = (girl || look.custom) ? (look.frame || navy) : navy;
   tube(frame, [[0, -.17, 0], [0, .05, 0], [0, .218, 0]], .035);
   tube(cream, [[0, -.146, 0], [0, 0, 0], [0, .143, 0]], .038);
   for (let i = 0; i < 7; i++) tube(0xced1e0, [[-.03, -.129 + i * .04, -.024], [0, -.119 + i * .04, -.038], [.03, -.109 + i * .04, -.024]], .003);
@@ -217,10 +219,11 @@ function limb(parent, type, girl, look = DEFAULT_LOOK) {
     finish
   } = part(parent);
   const skin = look.skin || 0xffb17c;
-  const top = girl ? (look.top || coral) : 0x2446c4;
-  const topDark = girl ? (look.topDark || 0xe83334) : 0xe83334;
-  const topLight = girl ? (look.topLight || 0xff6953) : 0xff6953;
-  const accent = girl ? (look.accent || mint) : mint;
+  const styled = girl || look.custom;
+  const top = styled ? (look.top || coral) : 0x2446c4;
+  const topDark = styled ? (look.topDark || 0xe83334) : 0xe83334;
+  const topLight = styled ? (look.topLight || 0xff6953) : 0xff6953;
+  const accent = styled ? (look.accent || mint) : mint;
   if (type === 'sleeve') {
     oval(top, 0, .39, 0, .108, .602, .105);
     profile(girl ? topDark : cream, [[.74, .092], [.82, .099], [.95, .089], [1, .078]]);
@@ -244,7 +247,7 @@ function shoe(parent, girl, look = DEFAULT_LOOK) {
     tube,
     finish
   } = part(parent);
-  const c = girl ? (look.accent || 0x0db7be) : 0x2358dc;
+  const c = (girl || look.custom) ? (look.accent || 0x0db7be) : 0x2358dc;
   oval(0x23305a, 0, -.085, -.066, .119, .043, .214);
   oval(cream, 0, -.061, -.064, .124, .069, .22);
   oval(c, 0, -.014, -.059, .12, .102, .202);

@@ -425,6 +425,8 @@ export class Arena {
     this.slamMaps = {};
     this.playerIndex = 0;
     this.labActor = null;
+    this.labOppActor = null;
+    this.oppIndex = 1;
     const rand = seeded(412);
     this.motes = Array.from({
       length: 54
@@ -621,6 +623,23 @@ export class Arena {
     const url = media('athlete' + this.playerIndex + '.webp');
     img.src = url.startsWith('assets/') ? url + '?v=09' : url;
     this.labActor = img;
+  }
+  setOpponentLook(look) {
+    if (this.lite || !this.cpu || globalThis.RALLY_TOUCH) return;
+    this.scene.remove(this.cpu.root);
+    this.cpu.root.traverse(o => {
+      if (o.geometry) o.geometry.dispose();
+    });
+    this.cpu = new Player(this.scene, false, {...(look || {}), custom: true});
+  }
+  setOpponentSprite(index) {
+    this.oppIndex = index == null ? 1 : index;
+    if (!this.lite) return;
+    const img = new Image();
+    img.onerror = () => { img.failed = true; };
+    const url = media('athlete' + this.oppIndex + '.webp');
+    img.src = url.startsWith('assets/') ? url + '?v=10' : url;
+    this.labOppActor = img;
   }
   clear() {
     this.pulses = [];
@@ -899,7 +918,7 @@ export class Arena {
   }
   drawActors(m) {
     const c = this.ctx;
-    for (const a of m.lab?[m.p]:[m.cpu, m.p]) {
+    for (const a of (m.lab ? (m.versus ? [m.cpu, m.p] : [m.p]) : [m.cpu, m.p])) {
       if(a.dive&&a.dive.extension>.02){
         const d=a.dive,e=d.extension;
         const point=(dx,y,z=0)=>this.project(a.x+dx*d.dir,y,a.z+z);
@@ -922,7 +941,7 @@ export class Arena {
         line(head,[head[0]+1,head[1]],.52,'#6b2b20');c.restore();continue;
       }
       const side = a.side,
-        img = m.lab ? this.labActor || this.actors[0] : this.actors[side === 1 ? 0 : 1],
+        img = m.lab ? (a.side === 1 ? this.labActor || this.actors[0] : this.labOppActor || this.actors[1]) : this.actors[side === 1 ? 0 : 1],
         flip = side === 1 ? m.opt.hand : 1;
       if (img.failed || !img.complete || !img.naturalWidth) {
         const [px, py] = this.project(a.x, 0, a.z),
@@ -1035,7 +1054,7 @@ export class Arena {
         },
         good: v.good
       });
-    } else if (k === 'point' && v.winner === 1) this.burst(m.ball, this.theme.spark, 34);
+    } else if (k === 'point' && v.winner === 1 && m.ball) this.burst(m.ball, this.theme.spark, 34);
   }
   burst(position, color, n) {
     for (let i = 0; i < n; i++) {
@@ -1107,8 +1126,8 @@ export class Arena {
       const base = this.project(0, 0, -16)[1];
       this.sky.style.height = base + 1 + 'px';
       this.p.pose(m.p, m, m.opt.hand);
-      this.cpu.root.visible=this.feet[1].visible=!m.lab;
-      if(!m.lab)this.cpu.pose(m.cpu, m, 1);
+      this.cpu.root.visible=this.feet[1].visible=!m.lab||!!m.versus;
+      if(!m.lab||m.versus)this.cpu.pose(m.cpu, m, 1);
       this.feet[0].position.set(m.p.x, .008, m.p.z);
       this.feet[1].position.set(m.cpu.x, .008, m.cpu.z);
       this.surround.pulse(this.index, m.phase === 'point' && m.winner === 1 ? Math.max(0, sin(m.t * 5)) : 0);
